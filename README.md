@@ -1,45 +1,31 @@
 # profit-restate
 
-Minimum prototype: restate SCI/ChiNext profits for non-recurring government grants and R&D capitalization, export a one-page review workpaper with footnote page cites.
+科创企业政府补助与研发资本化的**利润还原**最小原型。
 
-Proposal repo: https://github.com/Consciencieux/gonghang-cup  
-First case: XGIMI (688696) 2023 annual report.
+- 方案书：[Consciencieux/gonghang-cup](https://github.com/Consciencieux/gonghang-cup)
+- 首个用例：极米科技（688696）2023 年报
 
-## Hard rules
+**产品说明（仓库简介、硬规则、底稿怎么用）→ [docs/product/](docs/product/README.md)**（建议先读 [overview.md](docs/product/overview.md)）
 
-- Totals ($P$, $R$, $E$): prefer structured tabular disclosure direct-read (prototype uses Eastmoney income API as a stand-in for XBRL instance files), else deterministic statement parse — **never through the model**.
-- Agent only handles footnote-layer fields: project-level grants, amortization $A$, policy text, inquiry letters, page binding.
-- Page numbers only from tool returns; checker is a code gate (no amount fudging).
-- Two grant measures (P&L grant total vs non-recurring $S_{\mathrm{nr}}$) are listed side by side, never forced equal.
-
-## Setup (uv)
+## 快速开始
 
 ```bash
-cd /Users/zhouyi/Documents/Dev/profit-restate
 uv sync --python 3.12 --extra dev
-cp .env.example .env   # fill OPENAI_API_KEY / OPENAI_BASE_URL / MODEL
-```
-
-## Usage
-
-```bash
+cp .env.example .env          # 可选；无 key 也可跑确定性抽取
 uv run profit-restate run 688696 2023
-uv run profit-restate show 688696 2023
-uv run pytest -q tests/verify_688696.py
+uv run pytest -q
 ```
 
-Outputs: `out/688696_2023_workpaper.md` (+ `.json`). PDFs cache under `data/cache/`.
+底稿在 `out/`，年报缓存在 `data/cache/`（均不入库）。
 
-## Layout
+## 读哪里
 
-```
-profit_restate/
-  cli.py
-  sources/     # fetch / pdf / xbrl.py (tabular or statement direct-read)
-  tools/       # locate / table (agent-callable)
-  agent/       # tool-calling loop
-  checker.py
-  restate.py
-  workpaper.py
-tests/
-```
+| 文件 / 目录 | 职责 |
+| --- | --- |
+| **本 README** | 一句话定位 + 最快上手 |
+| [docs/product/](docs/product/README.md) | **产品文档**（简介、主张、底稿、案例） |
+| [docs/engineering/](docs/engineering/README.md) | 工程文档（模块、数据源、测试） |
+| [docs/README.md](docs/README.md) | 文档地图 |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | 如何改代码、测试、提交 |
+| [AGENTS.md](AGENTS.md) | 编程 Agent 硬约定 |
+| [CHANGELOG.md](CHANGELOG.md) | 版本变更 |

@@ -1,0 +1,30 @@
+# AGENTS.md
+
+给编程 Agent / 自动改码工具看的**短约定**。产品口径在方案书仓；实现细节在工程文档。
+
+**工程文档（模块边界、数据源、核对器、测试）→ [docs/engineering/README.md](docs/engineering/README.md)**
+
+## 先读
+
+1. [docs/engineering/README.md](docs/engineering/README.md)（改代码必读）
+2. 文档地图：[docs/README.md](docs/README.md)；产品侧：[docs/product/](docs/product/README.md)
+3. 动公式或主张时：方案书仓 `docs/innovation.md` → `docs/architecture.md` → `main.tex`
+
+## 硬禁止（实现仓）
+
+- 合计（$P/R/E$）不经模型；不改数凑平；页码只来自工具返回值。
+- 不猜经常/非经常进公式；两套补助口径并列不互改。
+- 不把三家手算表写成「系统已经能抽」；不扩信用分 / 批贷 / 通用尽调。
+- 不提交 `.env`、`data/cache/`、`out/`；路径与包名用英文（`profit_restate`）。
+- 测试金标准不写进模型提示词。
+
+## 改什么同步什么
+
+| 改动 | 同步 |
+| --- | --- |
+| 公式 / $D_S$ 规则 | `profit_restate/restate.py` + 方案书 `main.tex` 与 docs |
+| 金标准断言 | `tests/` + 方案书案例节 |
+| 模块边界说明 | `docs/engineering/` |
+| 底稿字段对外说明 | `docs/product/` |
+
+贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。
