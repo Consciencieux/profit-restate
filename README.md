@@ -1,14 +1,45 @@
 # profit-restate
 
-补研还原（Profit Restate）——科创企业政府补助与研发资本化的利润还原。
+Minimum prototype: restate SCI/ChiNext profits for non-recurring government grants and R&D capitalization, export a one-page review workpaper with footnote page cites.
 
-从年报附注自动抽取政府补助与研发资本化两项明细，按固定公式还原利润与研发强度，并输出带附注页码、可核对的一页审查底稿，供银行科创贷款审查使用。
+Proposal repo: https://github.com/Consciencieux/gonghang-cup  
+First case: XGIMI (688696) 2023 annual report.
 
-- 赛道：科技金融（第十七届「工行杯」）
-- 方案书仓库：https://github.com/Consciencieux/gonghang-cup
+## Hard rules
 
-## 现状
+- Totals ($P$, $R$, $E$) from XBRL / deterministic statement parse — **never through the model**.
+- Agent only handles footnote-layer fields: project-level grants, amortization $A$, policy text, inquiry letters, page binding.
+- Page numbers only from tool returns; checker is a code gate (no amount fudging).
+- Two grant measures (P&L grant total vs non-recurring $S_{\mathrm{nr}}$) are listed side by side, never forced equal.
 
-原型开发中。首个用例：极米科技 2023 年年报（最小原型：XBRL 直读 + 工具调用 Agent 抽取附注 + 核对器 + 一页底稿导出）。
+## Setup (uv)
 
-本仓库当前仅为占位 README，实现骨架随后补充。
+```bash
+cd /Users/zhouyi/Documents/Dev/profit-restate
+uv sync --python 3.12 --extra dev
+cp .env.example .env   # fill OPENAI_API_KEY / OPENAI_BASE_URL / MODEL
+```
+
+## Usage
+
+```bash
+uv run profit-restate run 688696 2023
+uv run profit-restate show 688696 2023
+uv run pytest -q tests/verify_688696.py
+```
+
+Outputs: `out/688696_2023_workpaper.md` (+ `.json`). PDFs cache under `data/cache/`.
+
+## Layout
+
+```
+profit_restate/
+  cli.py
+  sources/     # fetch / pdf / xbrl (direct-read totals)
+  tools/       # locate / table (agent-callable)
+  agent/       # tool-calling loop
+  checker.py
+  restate.py
+  workpaper.py
+tests/
+```

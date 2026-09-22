@@ -1,0 +1,27 @@
+[project]
+name = "profit-restate"
+version = "0.1.0"
+description = "Restate SCI/ChiNext profits for gov grants and R&D capitalization; one-page bank workpaper."
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "pymupdf>=1.24.0",
+  "httpx>=0.27.0",
+  "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+[project.scripts]
+profit-restate = "profit_restate.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["profit_restate"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
