@@ -34,32 +34,42 @@ def _pct(x: float | None) -> str:
 
 
 def _to_markdown(p: dict[str, Any]) -> str:
-    t = p.get("totals", {})
-    f = p.get("footnote", {})
-    r = p.get("restate", {})
-    c = p.get("checker", {})
-    cites = p.get("citations", [])
+    t = p.get("totals") or {}
+    f = p.get("footnote") or {}
+    r = p.get("restate")  # may be None when inputs incomplete / blocked
+    c = p.get("checker") or {}
+    cites = p.get("citations") or []
     pending = c.get("pending_human") or []
+    blocked = bool(c.get("blocked"))
+
+    layer = "—"
+    layer_note = ""
+    if isinstance(r, dict) and r:
+        layer = str(r.get("layer_metric") or "—")
+        if r.get("D_S_distorted"):
+            layer_note = "（$D_S$ 失真，改用 $D_S^{R}$）"
+    elif blocked or r is None:
+        layer = "无法还原（输入不全）"
+        layer_note = ""
 
     lines = [
         f"# 补研还原底稿 · {p.get('name', '')}（{p['code']}）{p['year']}",
         "",
         f"- 数据来源（合计）：`{t.get('source')}`",
-        f"- 分层口径：`{r.get('layer_metric')}`"
-        + ("（$D_S$ 失真，改用 $D_S^{R}$）" if r.get("D_S_distorted") else ""),
+        f"- 分层口径：`{layer}`{layer_note}",
         "",
         "## 调整前（直读，不经模型）",
         "",
-        f"| 字段 | 万元 |",
-        f"| --- | ---: |",
+        "| 字段 | 万元 |",
+        "| --- | ---: |",
         f"| 利润总额 $P$ | {_w(t.get('P'))} |",
         f"| 营业收入 $R$ | {_w(t.get('R'))} |",
         f"| 费用化研发 $E$ | {_w(t.get('E'))} |",
         "",
         "## 调整项（附注层）",
         "",
-        f"| 字段 | 万元 | 页码 |",
-        f"| --- | ---: | --- |",
+        "| 字段 | 万元 | 页码 |",
+        "| --- | ---: | --- |",
         f"| 非经常补助 $S_{{\\mathrm{{nr}}}}$ | {_w(f.get('S_nr_yuan'))} | {f.get('S_nr_page', '—')} |",
         f"| 本期资本化 $C$ | {_w(f.get('C_yuan'))} | {f.get('C_page', '—')} |",
         f"| 摊销 $A$ | {_w(f.get('A_yuan') if f.get('A_yuan') is not None else 0)} | {f.get('A_page', '—')} |",
@@ -68,17 +78,26 @@ def _to_markdown(p: dict[str, Any]) -> str:
         "",
         "## 调整后",
         "",
-        f"| 指标 | 值 |",
-        f"| --- | ---: |",
-        f"| 还原利润 $P^{{\\ast}}$ | {_w(r.get('P_star'))} 万元 |",
-        f"| $D_S$ | {_pct(r.get('D_S'))} |",
-        f"| $D_S^{{R}}$ | {_pct(r.get('D_S_R'))} |",
-        f"| $\\kappa$ | {_pct(r.get('kappa'))} |",
-        f"| $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} |",
-        "",
-        "## 项目级补助",
-        "",
     ]
+
+    if isinstance(r, dict) and r.get("P_star") is not None:
+        lines += [
+            "| 指标 | 值 |",
+            "| --- | ---: |",
+            f"| 还原利润 $P^{{\\ast}}$ | {_w(r.get('P_star'))} 万元 |",
+            f"| $D_S$ | {_pct(r.get('D_S'))} |",
+            f"| $D_S^{{R}}$ | {_pct(r.get('D_S_R'))} |",
+            f"| $\\kappa$ | {_pct(r.get('kappa'))} |",
+            f"| $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} |",
+            "",
+        ]
+    else:
+        lines += [
+            "**无法还原（输入不全）** — 核对器已拦截或缺 $S_{\\mathrm{nr}}$ / $C$ 等必要字段；见「待人工」。",
+            "",
+        ]
+
+    lines += ["## 项目级补助", ""]
     projects = f.get("grant_projects") or []
     if not projects:
         lines.append("附注未单列项目级清单（或未抽出）→ **待人工**。")

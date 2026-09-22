@@ -30,13 +30,16 @@ def extract_pages(pdf: Path, *, force: bool = False) -> list[dict]:
 
 
 def _extract_pymupdf(pdf: Path) -> list[dict]:
-    import fitz  # PyMuPDF
+    import pymupdf  # PyMuPDF 1.24+；`fitz` 旧别名已弃用
 
-    doc = fitz.open(pdf)
+    doc = pymupdf.open(pdf)
     out = []
-    for i, page in enumerate(doc):
-        out.append({"page": i + 1, "text": page.get_text("text")})
-    doc.close()
+    try:
+        for i in range(doc.page_count):
+            page = doc[i]
+            out.append({"page": i + 1, "text": page.get_text("text")})
+    finally:
+        doc.close()
     return out
 
 

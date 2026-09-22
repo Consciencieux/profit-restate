@@ -12,6 +12,12 @@ _NUM = re.compile(
 )
 
 
+def _label_pattern(label: str) -> re.Pattern[str]:
+    """Allow whitespace/newlines between label characters (PDF line wraps)."""
+    parts = [re.escape(ch) for ch in label if not ch.isspace()]
+    return re.compile(r"\s*".join(parts))
+
+
 def read_page(pages: list[dict], page: int) -> dict[str, Any]:
     try:
         text = get_page_text(pages, page)
@@ -21,37 +27,54 @@ def read_page(pages: list[dict], page: int) -> dict[str, Any]:
 
 
 def extract_amount_near(
-    pages: list[dict], page: int, label: str, *, min_abs: float = 1000.0
+    pages: list[dict],
+    page: int,
+    label: str,
+    *,
+    min_abs: float = 1000.0,
+    text: str | None = None,
 ) -> dict[str, Any]:
-    """Deterministic helper: find amounts near a label on a given page."""
+    """Find first amount after a label; label match tolerates whitespace, amount from original text."""
     try:
-        text = get_page_text(pages, page)
+        raw = text if text is not None else get_page_text(pages, page)
     except KeyError as e:
         return {"ok": False, "error": str(e)}
 
-    lines = text.splitlines()
-    for i, line in enumerate(lines):
-        if label not in line:
+    pat = _label_pattern(label)
+    m = pat.search(raw)
+    if not m:
+        return {"ok": False, "page": page, "label": label, "error": "label not found"}
+
+    # Take a limited window AFTER the label so we do not glue prior-year numbers into this one.
+    window = raw[m.end() : m.end() + 240]
+    nums: list[float] = []
+    for n in _NUM.findall(window):
+        try:
+            v = float(n.replace(",", ""))
+        except ValueError:
             continue
-        window = "\n".join(lines[i : i + 4])
-        nums = []
-        for n in _NUM.findall(window):
-            try:
-                v = float(n.replace(",", ""))
-            except ValueError:
-                continue
-            if abs(v) >= min_abs:
-                nums.append(v)
-        if nums:
-            return {
-                "ok": True,
-                "page": page,
-                "label": label,
-                "amount_yuan": nums[0],
-                "candidates_yuan": nums[:5],
-                "context": window[:300],
-            }
-    return {"ok": False, "page": page, "label": label, "error": "label not found"}
+        if abs(v) >= min_abs or (min_abs == 0 and abs(v) >= 0):
+            nums.append(v)
+    if not nums:
+        return {
+            "ok": False,
+            "page": page,
+            "label": label,
+            "error": "no amount after label",
+            "context": window[:200],
+        }
+    return {
+        "ok": True,
+        "page": page,
+        "label": label,
+        "amount_yuan": nums[0],
+        "candidates_yuan": nums[:5],
+        "context": (raw[max(0, m.start() - 20) : m.end() + 120])[:300],
+    }
+
+
+def _page_has_label(text: str, label: str) -> bool:
+    return _label_pattern(label).search(text) is not None
 
 
 def find_rd_capitalization(pages: list[dict], hint_pages: list[int] | None = None) -> dict[str, Any]:
@@ -62,20 +85,23 @@ def find_rd_capitalization(pages: list[dict], hint_pages: list[int] | None = Non
             text = get_page_text(pages, page)
         except KeyError:
             continue
-        if "资本化研发投入" not in text and "资本化研发支出" not in text:
-            if "研发投入资本化的比重" not in text and "资本化" not in text:
-                continue
+        if not (
+            _page_has_label(text, "资本化研发投入")
+            or _page_has_label(text, "资本化研发支出")
+            or "研发投入资本化的比重" in text
+            or _page_has_label(text, "资本化")
+        ):
+            continue
         c = None
         e = None
         kappa_line = None
         for label in ("资本化研发投入", "资本化研发支出"):
-            hit = extract_amount_near(pages, page, label, min_abs=0)
+            hit = extract_amount_near(pages, page, label, min_abs=0, text=text)
             if hit.get("ok"):
-                # allow 0
                 c = hit["amount_yuan"]
                 break
         for label in ("费用化研发投入", "费用化研发支出"):
-            hit = extract_amount_near(pages, page, label, min_abs=0)
+            hit = extract_amount_near(pages, page, label, min_abs=0, text=text)
             if hit.get("ok"):
                 e = hit["amount_yuan"]
                 break
@@ -97,8 +123,8 @@ def find_rd_capitalization(pages: list[dict], hint_pages: list[int] | None = Non
 def find_non_recurring_grant(pages: list[dict], hint_pages: list[int] | None = None) -> dict[str, Any]:
     """S_nr from 非经常性损益 — government grant line."""
     labels = [
-        "计入当期损益的政府补助",
         "计入当期损益的政府补助，但与公司正常经营业务密切相关",
+        "计入当期损益的政府补助",
     ]
     scan = hint_pages or [p["page"] for p in pages]
     for page in scan:
@@ -106,12 +132,10 @@ def find_non_recurring_grant(pages: list[dict], hint_pages: list[int] | None = N
             text = get_page_text(pages, page)
         except KeyError:
             continue
-        if "非经常性损益" not in text and "政府补助" not in text:
+        if "非经常性损益" not in text and not _page_has_label(text, "政府补助"):
             continue
         for label in labels:
-            if label not in text:
-                continue
-            hit = extract_amount_near(pages, page, label, min_abs=1000)
+            hit = extract_amount_near(pages, page, label, min_abs=1000, text=text)
             if hit.get("ok"):
                 return {
                     "ok": True,
@@ -124,34 +148,56 @@ def find_non_recurring_grant(pages: list[dict], hint_pages: list[int] | None = N
 
 
 def find_pl_grant_total(pages: list[dict], hint_pages: list[int] | None = None) -> dict[str, Any]:
-    """计入当期损益的政府补助合计（附注），与 S_nr 口径不同，只并列不凑平。"""
-    scan = hint_pages or [p["page"] for p in pages]
-    for page in scan:
-        try:
-            text = get_page_text(pages, page)
-        except KeyError:
-            continue
-        if "计入当期损益的政府补助" not in text:
-            continue
-        # Prefer note section with 与资产相关 / 与收益相关 breakdown
+    """计入当期损益的政府补助合计（附注）。Title and table may span adjacent pages."""
+    by_page = {p["page"]: p["text"] for p in pages}
+    all_pages = sorted(by_page)
+    seeds = hint_pages or all_pages
+
+    title_pages: list[int] = []
+    for page in seeds:
+        text = by_page.get(page, "")
+        if _page_has_label(text, "计入当期损益的政府补助") or (
+            "政府补助" in text and ("与资产相关" in text or "与收益相关" in text)
+        ):
+            title_pages.append(page)
+
+    # Also scan neighbors of hint hits
+    candidates: list[int] = []
+    for page in title_pages or seeds:
+        for p in (page - 1, page, page + 1, page + 2):
+            if p in by_page and p not in candidates:
+                candidates.append(p)
+
+    for page in candidates:
+        text = by_page[page]
+        # Prefer pages that carry the asset/benefit breakdown table
         if "与资产相关" not in text and "与收益相关" not in text:
             continue
-        hit = extract_amount_near(pages, page, "合计", min_abs=1e6)
-        # More robust: look for line structure
-        asset = extract_amount_near(pages, page, "与资产相关", min_abs=1000)
-        benefit = extract_amount_near(pages, page, "与收益相关", min_abs=1000)
+        asset = extract_amount_near(pages, page, "与资产相关", min_abs=1000, text=text)
+        benefit = extract_amount_near(pages, page, "与收益相关", min_abs=1000, text=text)
+        # Prefer explicit 合计 after the two lines when present
+        total_hit = extract_amount_near(pages, page, "合计", min_abs=1e6, text=text)
+
         total = None
-        if asset.get("ok") and benefit.get("ok"):
-            total = asset["amount_yuan"] + benefit["amount_yuan"]
-        elif hit.get("ok"):
-            total = hit["amount_yuan"]
+        asset_v = asset.get("amount_yuan") if asset.get("ok") else None
+        benefit_v = benefit.get("amount_yuan") if benefit.get("ok") else None
+        if asset_v is not None and benefit_v is not None:
+            summed = asset_v + benefit_v
+            # If 合计 exists and is close to sum, prefer 合计; else use sum
+            if total_hit.get("ok") and abs(total_hit["amount_yuan"] - summed) < 1.0:
+                total = total_hit["amount_yuan"]
+            else:
+                total = summed
+        elif total_hit.get("ok"):
+            total = total_hit["amount_yuan"]
+
         if total is not None:
             return {
                 "ok": True,
                 "page": page,
                 "pl_grant_total_yuan": total,
-                "asset_related_yuan": asset.get("amount_yuan"),
-                "benefit_related_yuan": benefit.get("amount_yuan"),
+                "asset_related_yuan": asset_v,
+                "benefit_related_yuan": benefit_v,
                 "note": "P&L grant total (note); distinct from non-recurring S_nr",
             }
     return {"ok": False, "error": "P&L government grant note total not found"}

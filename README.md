@@ -7,7 +7,7 @@ First case: XGIMI (688696) 2023 annual report.
 
 ## Hard rules
 
-- Totals ($P$, $R$, $E$) from XBRL / deterministic statement parse — **never through the model**.
+- Totals ($P$, $R$, $E$): prefer structured tabular disclosure direct-read (prototype uses Eastmoney income API as a stand-in for XBRL instance files), else deterministic statement parse — **never through the model**.
 - Agent only handles footnote-layer fields: project-level grants, amortization $A$, policy text, inquiry letters, page binding.
 - Page numbers only from tool returns; checker is a code gate (no amount fudging).
 - Two grant measures (P&L grant total vs non-recurring $S_{\mathrm{nr}}$) are listed side by side, never forced equal.
@@ -35,7 +35,7 @@ Outputs: `out/688696_2023_workpaper.md` (+ `.json`). PDFs cache under `data/cach
 ```
 profit_restate/
   cli.py
-  sources/     # fetch / pdf / xbrl (direct-read totals)
+  sources/     # fetch / pdf / xbrl.py (tabular or statement direct-read)
   tools/       # locate / table (agent-callable)
   agent/       # tool-calling loop
   checker.py

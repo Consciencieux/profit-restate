@@ -6,7 +6,7 @@ Never pass these fields through the model.
 from __future__ import annotations
 
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 import httpx
@@ -22,11 +22,11 @@ class Totals:
     R: float | None = None  # 营业收入 元
     E: float | None = None  # 费用化研发 元
     source: str = "unset"  # xbrl | statement_parse | mixed
-    notes: list[str] | None = None
+    notes: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
-        d["notes"] = self.notes or []
+        d["notes"] = self.notes
         return d
 
 
@@ -37,8 +37,10 @@ def read_totals(code: str, year: int, pdf_path) -> Totals:
         totals.P = xbrl.get("TOTAL_PROFIT")
         totals.R = xbrl.get("TOTAL_OPERATE_INCOME")
         # Eastmoney income sheet usually has no R&D expense line; E from PDF.
-        totals.source = "eastmoney_income"
-        totals.notes.append("P/R from Eastmoney income API (tabular disclosure).")
+        totals.source = "eastmoney_tabular"
+        totals.notes.append(
+            "P/R from Eastmoney income API (tabular disclosure stand-in; not raw XBRL instance)."
+        )
     else:
         totals.notes.append("Eastmoney income API unavailable; will parse PDF statement.")
 
