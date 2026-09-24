@@ -53,7 +53,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
         layer_note = ""
 
     lines = [
-        f"# 补研还原底稿 · {p.get('name', '')}（{p['code']}）{p['year']}",
+        f"# 盈利质量穿透审查底稿 · {p.get('name', '')}（{p['code']}）{p['year']}",
         "",
         f"- 数据来源（合计）：`{t.get('source')}`",
         f"- 分层口径：`{layer}`{layer_note}",
