@@ -10,11 +10,8 @@ import httpx
 
 from profit_restate.paths import CACHE
 
-# Known direct adjunct URLs (cninfo) for gold-standard cases.
-KNOWN_PDFS: dict[tuple[str, int], str] = {
-    # 极米科技 2023 年年度报告
-    ("688696", 2023): "http://static.cninfo.com.cn/finalpage/2024-04-26/1219819582.PDF",
-}
+# Known direct adjunct URLs (cninfo). 当前为空：待重新选定样本后再填入。
+KNOWN_PDFS: dict[tuple[str, int], str] = {}
 
 UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "

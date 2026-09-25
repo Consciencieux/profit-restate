@@ -15,8 +15,7 @@ uv sync --python 3.12 --extra dev
 
 ```bash
 uv run pytest -q
-# 至少：
-uv run pytest -q tests/verify_688696.py
+# 选定样本并补金标准后，再加对应 tests/ 文件作为门禁
 ```
 
 - 默认分支 `main`；提交说明写清「为什么」

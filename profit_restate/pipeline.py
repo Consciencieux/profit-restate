@@ -12,11 +12,8 @@ from profit_restate.sources.pdf import extract_pages
 from profit_restate.sources.xbrl import read_totals
 from profit_restate.workpaper import export_workpaper
 
-NAMES = {
-    "688696": "极米科技",
-    "688200": "华峰测控",
-    "002297": "博云新材",
-}
+# 公司名称表为空：此前 AI 随手指定的样本已废弃，待重新选定后再填入。
+NAMES: dict[str, str] = {}
 
 
 def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:

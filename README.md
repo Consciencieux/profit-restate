@@ -3,7 +3,7 @@
 科创企业政府补助与研发资本化的**利润还原**最小原型。
 
 - 方案书：[Consciencieux/gonghang-cup](https://github.com/Consciencieux/gonghang-cup)
-- 首个用例：极米科技（688696）2023 年报
+- 演示样本：待补（公司列表为空，待重新选定后再写入用例）
 
 **产品说明（仓库简介、硬规则、底稿怎么用）→ [docs/product/](docs/product/README.md)**（建议先读 [overview.md](docs/product/overview.md)）
 
@@ -12,8 +12,8 @@
 ```bash
 uv sync --python 3.12 --extra dev
 cp .env.example .env          # 可选；无 key 也可跑确定性抽取
-uv run profit-restate run 688696 2023
-uv run pytest -q
+# 选定样本后：uv run profit-restate run <CODE> <YEAR>
+uv run pytest -q              # 当前无金标准用例测试
 ```
 
 底稿在 `out/`，年报缓存在 `data/cache/`（均不入库）。

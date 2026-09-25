@@ -7,7 +7,7 @@
 - 模块边界：`sources` / `tools` / `agent` / `checker` / `restate` / `workpaper`
 - 数据源：巨潮 PDF、分页文本、东财表格直读（非真 XBRL）与回退解析
 - 核对器规则、「待人工」与 `blocked` 语义
-- 测试与验收：`tests/verify_688696.py` 金标准含义
+- 测试与验收：金标准用例待补（公司列表为空，待重新选定后再写回归）
 - 本地工程约定：uv、Python 3.12、`.env`、OpenAI 兼容 API
 
 ## 不放这里

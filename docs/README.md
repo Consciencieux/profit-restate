@@ -30,7 +30,7 @@ docs/
 后续单篇文档建议：
 
 - `product/workpaper.md` — 底稿栏位与「待人工」语义  
-- `product/cases.md` — 极米等用例与验收数字（对方案书、对 `tests/`）  
+- `product/cases.md` — 选定样本后的用例与验收数字（对方案书、对 `tests/`）  
 - `engineering/architecture.md` — 本仓模块图与和方案书架构的映射  
 - `engineering/data-sources.md` — 巨潮 PDF、东财表格直读、真 XBRL 缺口  
 

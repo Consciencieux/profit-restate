@@ -11,9 +11,12 @@
 
 - 可运行原型：`profit_restate`（合计直读、附注工具、核对闸门、固定公式、一页底稿、CLI）
 - 用 **uv** + Python 3.12 管理依赖（`pyproject.toml` / `uv.lock`）
-- 极米 688696 / 2023 回归测试 `tests/verify_688696.py`（对照已核对公开披露数字，不是「系统已批量能抽」）
 - 无 API key 时的确定性附注抽取回退
 - 文档：`docs/product/`（含仓库简介）、`docs/engineering/`、`AGENTS.md`、`CONTRIBUTING.md`
+
+### 移除
+
+- 废弃 AI 随手指定的三家样本及相关硬编码：极米科技（688696）、华峰测控（688200）、博云新材（002297）；清空 `NAMES` / `KNOWN_PDFS`，删除 `tests/verify_688696.py`；文档用例改为待补
 
 ### 修复
 
