@@ -221,17 +221,12 @@ def _to_markdown(p: dict[str, Any]) -> str:
             "",
             "> 表中高低采用本工具自定参考区间。",
             "",
-            "## 指标说明",
-            "",
-            (
-                f"{meaning['P_star']}。"
-                f"{meaning['D_S']}。"
-                f"{meaning['D_S_R']}。"
-                f"{meaning['kappa']}。"
-                f"{meaning['rho_star']}。"
-            ),
-            "",
         ]
+        table_syn = (p.get("synthesis") or "").strip()
+        if table_syn:
+            lines += ["## 综合判断", "", table_syn, ""]
+        else:
+            lines += ["## 综合判断", "", "已还原指标，但综合判断未生成。", ""]
     else:
         lines += [
             "**无法还原（输入不全）** — 核对器已拦截或缺 $S_{\\mathrm{nr}}$ / $C$ 等必要字段；见「待人工」。",
@@ -274,9 +269,9 @@ def _to_markdown(p: dict[str, Any]) -> str:
             lines.append(f"- **{item_name(item)}**：{item_detail(item)}")
 
     lines += ["", "## 盈利质量审查", ""]
-    synthesis = (p.get("synthesis") or "").strip()
-    if synthesis:
-        lines.append(synthesis)
+    quality = (p.get("quality_review") or "").strip()
+    if quality:
+        lines.append(quality)
     elif isinstance(r, dict) and r.get("P_star") is not None:
         lines.append("已还原指标，但盈利质量审查未生成。")
     else:

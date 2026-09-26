@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from profit_restate.agent.synthesis import fallback_synthesis, synthesis_facts, synthesis_numbers_ok
+from profit_restate.agent.synthesis import (
+    fallback_synthesis,
+    fallback_table_synthesis,
+    synthesis_facts,
+    synthesis_numbers_ok,
+)
 from profit_restate.workpaper import _to_markdown
 
 
@@ -34,6 +39,7 @@ def _anluo_payload() -> dict:
         "checker": {"blocked": False, "pending_human": []},
         "citations": [],
         "synthesis": "安路科技2023年剔除后仍亏损，补助对收入影响有限，无资本化，研发投入很高。",
+        "quality_review": "两项调整后仍为亏损，不得写成已核对通过。",
     }
 
 
@@ -45,15 +51,16 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "不高。非经常补助不是收入的主要来源" in md
     assert "无资本化" in md
     assert "很高。高强度研发与当期亏损同时存在" in md
-    assert "## 指标说明" in md
-    assert md.index("## 调整后") < md.index("## 指标说明") < md.index("## 项目级补助")
+    assert "## 综合判断" in md
+    assert md.index("## 调整后") < md.index("## 综合判断") < md.index("## 项目级补助")
     assert "## 盈利质量审查" in md
     assert md.index("## 待人工") < md.index("## 盈利质量审查")
     assert "研发投入很高" in md
+    assert "两项调整后仍为亏损" in md
+    assert "## 指标说明" not in md
     assert "## 事实出处" in md
     assert "引用链" not in md
     assert "简要参考意见" not in md
-    assert "## 综合判断" not in md
 
 
 def test_fallback_synthesis_uses_table_bands():
@@ -77,6 +84,11 @@ def test_fallback_synthesis_uses_table_bands():
         pending_names=["两套政府补助口径"],
         footnote={"pl_grant_total_yuan": 18_722_364.26},
     )
+    table = fallback_table_synthesis(facts)
+    assert "自身经营未实现盈利" in table
+    assert "缩小了亏损" in table
+    assert "当期消化" in table
+    assert "试算" in table
     text = fallback_synthesis(facts)
     assert "安路科技（688107）2023" in text
     assert "两项调整后仍为亏损" in text
