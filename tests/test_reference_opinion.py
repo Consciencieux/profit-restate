@@ -140,3 +140,41 @@ def test_ready_when_name_is_code_avoids_duplicate():
     assert "300328（300328）" not in text
     assert "对300328 2023年" in text
 
+
+def test_ready_when_amortization_not_accepted_downgrades_wording():
+    rest = restate(
+        P=-20_672_917.64,
+        S_nr=50_444_662.25,
+        C=10_890_323.44,
+        A=0.0,
+        E=92_807_338.71,
+        R=1_706_920_158.93,
+    ).to_dict()
+    rest["A_extracted"] = 103_697_662.15
+    rest["A_applied"] = 0.0
+    rest["A_accepted"] = False
+    rest["A_reject_reason"] = "looks_like_rd_total"
+    out = build_reference_opinion(
+        code="300328",
+        year=2023,
+        name="宜安科技",
+        checker={
+            "是否阻断": False,
+            "待人工": [
+                {
+                    "名称": "摊销疑似抽成研发投入合计",
+                    "说明": "未采信",
+                    "是否通过": False,
+                    "处理": "待人工",
+                }
+            ],
+        },
+        restate=rest,
+    )
+    assert out["status"] == "ready"
+    text = out["text"]
+    assert "摊销未采信" in text
+    assert "未加入还原" in text
+    assert "加回摊销10,369.8万元" not in text
+    assert "结论降级" in text
+

@@ -83,14 +83,36 @@ def _to_markdown(p: dict[str, Any]) -> str:
         "",
         "## 调整项（附注层）",
         "",
-        "| 字段 | 万元 | 页码 |",
+        "| 字段 | 万元 | 页码/说明 |",
         "| --- | ---: | --- |",
         f"| 非经常补助 $S_{{\\mathrm{{nr}}}}$ | {_w(f.get('S_nr_yuan'))} | {f.get('S_nr_page', '—')} |",
         f"| 本期资本化 $C$ | {_w(f.get('C_yuan'))} | {f.get('C_page', '—')} |",
-        f"| 摊销 $A$ | {_w(f.get('A_yuan') if f.get('A_yuan') is not None else 0)} | {f.get('A_page', '—')} |",
+        f"| 摊销 $A$（抽出） | {_w(f.get('A_yuan'))} | {f.get('A_page', '—')} |",
+    ]
+
+    if isinstance(r, dict) and "A_applied" in r:
+        a_applied = r.get("A_applied")
+        a_accepted = bool(r.get("A_accepted", True))
+    else:
+        a_extracted = f.get("A_yuan")
+        a_applied = a_extracted if a_extracted is not None else 0
+        a_accepted = True
+    a_note = "已采信" if a_accepted else "未采信，不加回"
+    lines.append(f"| 摊销计入还原 | {_w(a_applied)} | {a_note} |")
+    lines += [
         f"| 计入损益补助合计（另列） | {_w(f.get('pl_grant_total_yuan'))} | {f.get('pl_grant_page', '—')} |",
         f"| 递延转入（另列） | {_w(f.get('deferred_transfer_yuan'))} | {f.get('deferred_page', '—')} |",
         "",
+    ]
+    if not a_accepted and f.get("A_yuan") is not None:
+        lines += [
+            (
+                f"> 抽出摊销 {_w(f.get('A_yuan'))} 万元未采信，不加入还原；"
+                "「抽出」列保留原值便于回查，还原按不加回摊销计算。"
+            ),
+            "",
+        ]
+    lines += [
         "## 调整后",
         "",
     ]

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from profit_restate.checker import (
+    amortization_yuan_for_restate,
     blocked_from_checker_dict,
     check_pipeline,
+    decide_amortization,
     item_name,
     pending_from_checker_dict,
 )
@@ -108,3 +110,101 @@ def test_legacy_checker_dict_fallback():
     pending2 = pending_from_checker_dict(modern)
     assert blocked_from_checker_dict(modern) is False
     assert item_name(pending2[0]) == "资本化摊销"
+
+def test_amortization_equals_c_plus_e_pending_not_silently_zeroed():
+    """A≈C+E → 独立待人工项；抽出保留；计入还原为 0（未采信）。"""
+    c = 10_890_323.44
+    e = 92_807_338.71
+    a = c + e
+    totals = {"P": -20_672_917.64, "R": 1_706_920_158.93, "E": e}
+    footnote = {
+        "S_nr_yuan": 50_444_662.25,
+        "S_nr_page": 215,
+        "C_yuan": c,
+        "C_page": 31,
+        "A_yuan": a,
+        "A_page": 31,
+        "pl_grant_total_yuan": 50_444_662.25,
+        "grant_projects": [{"name": "某项", "amount_yuan": 1.0, "page": 178}],
+    }
+    report = check_pipeline(totals=totals, footnote=footnote, restate_ok=True)
+    hit = [i for i in report.pending_human if i.name == "摊销疑似抽成研发投入合计"]
+    assert hit
+    assert "研发投入合计" in hit[0].detail
+    assert "不加回" in hit[0].detail
+    assert not any(i.name == "资本化摊销" and i.action == "pending_human" for i in report.items)
+    dec = decide_amortization(footnote, totals)
+    assert dec.accepted is False
+    assert dec.reject_reason == "looks_like_rd_total"
+    assert dec.extracted == a
+    assert dec.applied == 0.0
+    assert amortization_yuan_for_restate(footnote, totals) == 0.0
+
+
+def test_amortization_near_c_plus_e_within_relative_tol():
+    """相对 0.1% 内也应触发（不只 1 元）。"""
+    c = 10_000_000.0
+    e = 90_000_000.0
+    c_plus_e = c + e
+    a = c_plus_e * 1.0005  # 0.05% off — within 0.1%
+    totals = {"P": 1e8, "R": 5e8, "E": e}
+    footnote = {
+        "S_nr_yuan": 1e6,
+        "C_yuan": c,
+        "A_yuan": a,
+        "pl_grant_total_yuan": 1e6,
+        "grant_projects": [{"name": "某项", "amount_yuan": 1.0, "page": 1}],
+    }
+    dec = decide_amortization(footnote, totals)
+    assert dec.reject_reason == "looks_like_rd_total"
+    report = check_pipeline(totals=totals, footnote=footnote, restate_ok=True)
+    assert any(i.name == "摊销疑似抽成研发投入合计" for i in report.pending_human)
+
+
+def test_amortization_missing_separate_from_misextract():
+    totals = {"P": 1e8, "R": 5e8, "E": 1e7}
+    footnote = {
+        "S_nr_yuan": 1e6,
+        "C_yuan": 2e6,
+        "A_yuan": None,
+        "pl_grant_total_yuan": 1e6,
+        "grant_projects": [{"name": "某项", "amount_yuan": 1.0, "page": 1}],
+    }
+    report = check_pipeline(totals=totals, footnote=footnote, restate_ok=True)
+    hit = [i for i in report.pending_human if i.name == "资本化摊销"]
+    assert hit
+    assert "不加回" in hit[0].detail
+    assert not any("疑似" in i.name for i in report.pending_human)
+
+
+def test_amortization_real_value_passes():
+    totals = {"P": 1e8, "R": 5e8, "E": 1e7}
+    footnote = {
+        "S_nr_yuan": 1e6,
+        "C_yuan": 2e6,
+        "A_yuan": 500_000.0,
+        "pl_grant_total_yuan": 1e6,
+        "grant_projects": [{"name": "某项", "amount_yuan": 1.0, "page": 1}],
+    }
+    report = check_pipeline(totals=totals, footnote=footnote, restate_ok=True)
+    assert not any(i.action == "pending_human" and "摊销" in i.name for i in report.items)
+    dec = decide_amortization(footnote, totals)
+    assert dec.accepted is True
+    assert dec.applied == 500_000.0
+    assert amortization_yuan_for_restate(footnote, totals) == 500_000.0
+
+
+def test_amortization_larger_than_c_plus_e_not_flagged():
+    """摊销可以大于当年 C+E，不得仅因「很大」报警。"""
+    totals = {"P": 1e8, "R": 5e8, "E": 1e7}
+    footnote = {
+        "S_nr_yuan": 1e6,
+        "C_yuan": 2e6,
+        "A_yuan": 50_000_000.0,  # >> C+E
+        "pl_grant_total_yuan": 1e6,
+        "grant_projects": [{"name": "某项", "amount_yuan": 1.0, "page": 1}],
+    }
+    dec = decide_amortization(footnote, totals)
+    assert dec.accepted is True
+    assert dec.applied == 50_000_000.0
+

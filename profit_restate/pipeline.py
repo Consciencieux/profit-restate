@@ -5,7 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 from profit_restate.agent.loop import run_agent_loop
-from profit_restate.checker import check_pipeline, pending_from_checker_dict
+from profit_restate.checker import (
+    check_pipeline,
+    decide_amortization,
+    pending_from_checker_dict,
+)
 from profit_restate.restate import restate
 from profit_restate.sources.fetch import (
     cached_issuer_short_name,
@@ -55,7 +59,9 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
         restate_ok=restate_ok,
     )
 
+    amort = decide_amortization(footnote, totals_prefill)
     rest = None
+    rest_dict = None
     if restate_ok and not report.blocked:
         # restate_ok 已保证下列字段非空；此处再断言一次，方便类型检查
         assert totals.P is not None and totals.R is not None and totals.E is not None
@@ -64,10 +70,16 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
             P=float(totals.P),
             S_nr=float(s_nr),
             C=float(c),
-            A=float(a or 0),
+            A=float(amort.applied),  # 未采信时为 0：表示不加回，不是把抽出数改写成 0 充真
             E=float(totals.E),
             R=float(totals.R),
         )
+        rest_dict = rest.to_dict()
+        # 并列保留抽出与计入，避免只在公式里悄悄换数
+        rest_dict["A_extracted"] = amort.extracted
+        rest_dict["A_applied"] = amort.applied
+        rest_dict["A_accepted"] = amort.accepted
+        rest_dict["A_reject_reason"] = amort.reject_reason
 
     checker_dict = report.to_dict()
     reference_opinion = build_reference_opinion(
@@ -77,7 +89,7 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
         totals=totals.to_dict(),
         footnote=footnote,
         checker=checker_dict,
-        restate=rest.to_dict() if rest else None,
+        restate=rest_dict,
         pending_human=pending_from_checker_dict(checker_dict),
     )
 
@@ -89,7 +101,7 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
         "totals": totals.to_dict(),
         "footnote": footnote,
         "checker": checker_dict,
-        "restate": rest.to_dict() if rest else None,
+        "restate": rest_dict,
         "citations": footnote.get("citations") or [],
         "reference_opinion": reference_opinion,
     }

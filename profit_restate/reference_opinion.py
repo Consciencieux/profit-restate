@@ -85,7 +85,9 @@ def build_reference_opinion(
     p = restate.get("P")
     s_nr = restate.get("S_nr")
     c = restate.get("C")
-    a = restate.get("A")
+    a_applied = restate.get("A_applied", restate.get("A"))
+    a_extracted = restate.get("A_extracted", restate.get("A"))
+    a_accepted = bool(restate.get("A_accepted", True))
     p_star = restate.get("P_star")
     d_s = restate.get("D_S")
     d_s_r = restate.get("D_S_R")
@@ -95,15 +97,27 @@ def build_reference_opinion(
     distorted = bool(restate.get("D_S_distorted"))
 
     paras: list[str] = []
-    paras.append(
-        f"对{label}，在合计与附注相关字段已完成程序核对的前提下，"
-        f"按固定规则对已核实输入做两项调整，形成如下事实摘要。"
-    )
-    paras.append(
-        f"调整前利润总额为{_wan(p)}万元；"
-        f"扣除非经常性政府补助{_wan(s_nr)}万元、本期资本化研发{_wan(c)}万元，"
-        f"并加回摊销{_wan(a)}万元后，还原利润为{_wan(p_star)}万元。"
-    )
+    if a_accepted:
+        paras.append(
+            f"对{label}，在合计与附注相关字段已完成程序核对的前提下，"
+            f"按固定规则对已核实输入做两项调整，形成如下事实摘要。"
+        )
+        paras.append(
+            f"调整前利润总额为{_wan(p)}万元；"
+            f"扣除非经常性政府补助{_wan(s_nr)}万元、本期资本化研发{_wan(c)}万元，"
+            f"并加回摊销{_wan(a_applied)}万元后，还原利润为{_wan(p_star)}万元。"
+        )
+    else:
+        paras.append(
+            f"对{label}，在已抽出字段基础上按固定规则做试算（摊销未采信，结论降级），"
+            f"形成如下事实摘要；不替代人工对摊销的核查。"
+        )
+        paras.append(
+            f"调整前利润总额为{_wan(p)}万元；"
+            f"扣除非经常性政府补助{_wan(s_nr)}万元、本期资本化研发{_wan(c)}万元；"
+            f"抽出摊销{_wan(a_extracted)}万元未采信、未加入还原，"
+            f"还原利润按不加回摊销计算为{_wan(p_star)}万元。"
+        )
 
     # Optional ratios — report numbers only, no judgment
     if distorted or layer == "D_S_R":

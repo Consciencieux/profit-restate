@@ -95,6 +95,105 @@ def _yuan_zh(x: float) -> str:
     return f"{float(x):,.2f} 元"
 
 
+
+@dataclass
+class AmortizationDecision:
+    """摊销采信结论：抽出数保留展示；未采信时还原不加回（applied=0）。"""
+
+    extracted: float | None
+    applied: float
+    accepted: bool
+    reject_reason: str | None  # None | missing | looks_like_rd_total | looks_like_C | looks_like_E
+    c_plus_e: float | None = None
+    tolerance: float | None = None
+    page: Any = None
+
+
+def _amount_near(a: float, b: float) -> tuple[bool, float]:
+    """绝对 1 元与相对 0.1% 取较大者为容差。"""
+    tol = max(1.0, 0.001 * abs(float(b)))
+    return abs(float(a) - float(b)) <= tol, tol
+
+
+def decide_amortization(footnote: dict, totals: dict) -> AmortizationDecision:
+    """判定摊销是否采信。比较用附注 C + 合计直读 E；缺一则不做「约等于投入合计」判定。"""
+    c = footnote.get("C_yuan")
+    a = footnote.get("A_yuan")
+    e = totals.get("E")
+    page = footnote.get("A_page")
+
+    if c is not None and float(c) > 0 and a is None:
+        return AmortizationDecision(
+            extracted=None,
+            applied=0.0,
+            accepted=False,
+            reject_reason="missing",
+            page=page,
+        )
+
+    if a is None:
+        return AmortizationDecision(
+            extracted=None,
+            applied=0.0,
+            accepted=True,
+            reject_reason=None,
+            page=page,
+        )
+
+    a_f = float(a)
+    # 仅当 C、E 齐全且本期有资本化时，才做「抄成投入合计 / 抄成 C / 抄成 E」检测
+    if c is not None and float(c) > 0 and e is not None:
+        c_f = float(c)
+        e_f = float(e)
+        c_plus_e = c_f + e_f
+        near_sum, tol_sum = _amount_near(a_f, c_plus_e)
+        if near_sum:
+            return AmortizationDecision(
+                extracted=a_f,
+                applied=0.0,
+                accepted=False,
+                reject_reason="looks_like_rd_total",
+                c_plus_e=c_plus_e,
+                tolerance=tol_sum,
+                page=page,
+            )
+        near_c, tol_c = _amount_near(a_f, c_f)
+        if near_c:
+            return AmortizationDecision(
+                extracted=a_f,
+                applied=0.0,
+                accepted=False,
+                reject_reason="looks_like_C",
+                c_plus_e=c_plus_e,
+                tolerance=tol_c,
+                page=page,
+            )
+        near_e, tol_e = _amount_near(a_f, e_f)
+        if near_e:
+            return AmortizationDecision(
+                extracted=a_f,
+                applied=0.0,
+                accepted=False,
+                reject_reason="looks_like_E",
+                c_plus_e=c_plus_e,
+                tolerance=tol_e,
+                page=page,
+            )
+
+    return AmortizationDecision(
+        extracted=a_f,
+        applied=a_f,
+        accepted=True,
+        reject_reason=None,
+        page=page,
+    )
+
+
+def amortization_yuan_for_restate(footnote: dict, totals: dict) -> float:
+    """兼容旧调用：返回计入还原的摊销（未采信为 0）。"""
+    return decide_amortization(footnote, totals).applied
+
+
 def check_pipeline(
     *,
     totals: dict,
@@ -107,7 +206,8 @@ def check_pipeline(
     - 非经常补助未抽出 → 阻断
     - 计入损益补助合计与非经常补助不一致 → 待人工（并列列出，不改数）
     - 无项目级补助清单 → 待人工
-    - 有资本化但无摊销 → 待人工（试算可暂按零，须人工确认）
+    - 有资本化但无摊销 → 待人工「资本化摊销」（还原不加回；底稿仍可写未抽出）
+    - 摊销≈C+E（或≈C、≈E）→ 待人工「摊销疑似…」（保留抽出数，还原不加回，不得悄悄改数）
     """
     rep = CheckReport()
 
@@ -171,23 +271,72 @@ def check_pipeline(
             )
         )
 
+    dec = decide_amortization(footnote, totals)
     a = footnote.get("A_yuan")
-    if c and c > 0 and a is None:
+    page = footnote.get("A_page")
+    page_note = f"（见第 {page} 页）" if page is not None else ""
+    if dec.reject_reason == "missing":
         rep.items.append(
             CheckItem(
                 "资本化摊销",
                 False,
-                "本期有资本化研发，但附注未单独披露当期摊销；试算暂按零处理，需人工确认。",
+                "本期有资本化研发，但附注未单独披露当期摊销；还原不加回摊销，需人工确认。",
+                "pending_human",
+            )
+        )
+    elif dec.reject_reason == "looks_like_rd_total":
+        assert dec.extracted is not None and dec.c_plus_e is not None and dec.tolerance is not None
+        c_page = footnote.get("C_page")
+        c_page_note = f"（见第 {c_page} 页）" if c_page is not None else ""
+        rep.items.append(
+            CheckItem(
+                "摊销疑似抽成研发投入合计",
+                False,
+                (
+                    f"抽出摊销 {_yuan_zh(dec.extracted)}{page_note}，"
+                    f"与资本化 {_yuan_zh(float(c))}{c_page_note}加费用化 {_yuan_zh(float(totals['E']))} "
+                    f"之和 {_yuan_zh(dec.c_plus_e)} 相差不超过 {_yuan_zh(dec.tolerance)}；"
+                    "疑似把研发投入合计误当作摊销。"
+                    "结果说明保留抽出数；还原不加回该笔，需人工确认当期摊销。"
+                ),
+                "pending_human",
+            )
+        )
+    elif dec.reject_reason == "looks_like_C":
+        assert dec.extracted is not None
+        rep.items.append(
+            CheckItem(
+                "摊销疑似抽成资本化金额",
+                False,
+                (
+                    f"抽出摊销 {_yuan_zh(dec.extracted)}{page_note} 与本期资本化 "
+                    f"{_yuan_zh(float(c))} 几乎相等；疑似同一行抄错。"
+                    "结果说明保留抽出数；还原不加回该笔，需人工确认当期摊销。"
+                ),
+                "pending_human",
+            )
+        )
+    elif dec.reject_reason == "looks_like_E":
+        assert dec.extracted is not None
+        rep.items.append(
+            CheckItem(
+                "摊销疑似抽成费用化研发",
+                False,
+                (
+                    f"抽出摊销 {_yuan_zh(dec.extracted)}{page_note} 与费用化研发 "
+                    f"{_yuan_zh(float(totals['E']))} 几乎相等；疑似同一行抄错。"
+                    "结果说明保留抽出数；还原不加回该笔，需人工确认当期摊销。"
+                ),
                 "pending_human",
             )
         )
     else:
-        a_show = a if a is not None else 0
+        a_show = dec.applied
         rep.items.append(
             CheckItem(
                 "资本化摊销",
                 True,
-                f"资本化摊销按 {_yuan_zh(a_show)} 计入。",
+                f"资本化摊销 {_yuan_zh(a_show)} 已采信并计入还原{page_note}。",
                 "pass",
             )
         )
