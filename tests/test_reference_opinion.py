@@ -41,8 +41,6 @@ def test_ready_includes_key_numbers_and_disclaimer():
     assert "4,050.0万元" in text
     assert "不构成信用评级、信用分或授信决定" in text
     assert "供审查人员与自身判断对照" in text
-    assert "就本期数值而言" in text
-    assert "盈利" in text
     assert "暂不形成意见" not in text
     assert "生成逻辑尚未实现" not in text
 

@@ -14,7 +14,6 @@ from profit_restate.checker import (
     pending_from_checker_dict,
 )
 from profit_restate.paths import wan_round, yuan_to_wan
-from profit_restate.workpaper import indicator_meanings
 
 _WITHHELD_TEXT = "核对未通过或数据未齐，暂不形成意见。"
 
@@ -156,15 +155,6 @@ def build_reference_opinion(
         grant_line
         + f"本期资本化研发占研发投入的比例（κ）为{_pct(kappa)}；"
         + f"研发投入占营业收入的比例（ρ*）为{_pct(rho_star)}。"
-    )
-    meaning = indicator_meanings(restate, totals)
-    paras.append(
-        "就本期数值而言："
-        + meaning["P_star"]
-        + meaning["D_S"]
-        + meaning["D_S_R"]
-        + meaning["kappa"]
-        + meaning["rho_star"]
     )
 
     pending = _pending_list(pending_human)
