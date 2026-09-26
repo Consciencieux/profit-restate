@@ -91,6 +91,7 @@ def _summary_from_files(
             pending = pending_from_checker_dict(checker)
             summary.update(
                 {
+                    "名称": data.get("name"),
                     "核对是否阻断": blocked_from_checker_dict(checker),
                     "结论已核对": conclusion_verified_from_checker_dict(checker),
                     "待人工核验": [item_name(i) for i in pending],
@@ -202,6 +203,13 @@ def do_show(code: str, year: Any) -> tuple[Any, ...]:
     try:
         code_s, year_i, err = _parse_inputs(code, year)
         if err:
+            # 查看路径：缺代码/年份时引导用下方列表，避免只报「请填写证券代码」
+            if err in ("请填写证券代码。", "请填写有效年份。"):
+                tip = (
+                    "请填写证券代码和年份后再点「查看已有结果」；"
+                    "也可直接在下方「本地已有结果」中选择文件，再点「打开所选文件」。"
+                )
+                return _error_outputs(tip)
             return _error_outputs(err)
         assert code_s is not None and year_i is not None
 
@@ -296,6 +304,7 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
                 "结果数据文件": str(path),
                 "证券代码": code_s or None,
                 "年份": year_i,
+                "名称": data.get("name"),
             }
             checker = data.get("checker") or {}
             rest = data.get("restate") or {}
@@ -379,16 +388,16 @@ def do_delete_selected(
 
 
 def _busy_ui() -> tuple[Any, ...]:
-    """Disable run/show while analysis runs; enable cancel."""
+    """Disable run while analysis runs; keep show usable; enable cancel."""
     import gradio as gr
 
     return (
         "正在分析…请稍候。完成后可查看结果。"
         "若要中断排队或当前任务，请点「取消分析」。"
         "「查看已有结果」与文件管理不走同一长任务队列，仍可立刻使用。",
-        gr.update(interactive=False),
-        gr.update(interactive=False),
-        gr.update(interactive=True),
+        gr.update(interactive=False),  # btn_run
+        gr.update(interactive=True),  # btn_show：分析中仍可查看已有结果
+        gr.update(interactive=True),  # btn_cancel
     )
 
 
