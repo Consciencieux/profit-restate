@@ -19,7 +19,21 @@ from profit_restate.pipeline import run as pipeline_run
 # Gradio DownloadButton 无文件时用 None；有文件时传路径字符串
 _NO_FILE = None
 
-_GUIDE_PREFIXES = ("请", "未找到", "也可", "不支持", "文件不存在", "未勾选")
+_GUIDE_PREFIXES = (
+    "请",
+    "未找到",
+    "也可",
+    "不支持",
+    "文件不存在",
+    "未勾选",
+    "已有",
+    "再点",
+    "还没有",
+    "共 ",
+    "已删除",
+    "已打开",
+    "已刷新",
+)
 
 
 def _parse_inputs(code: str, year: Any) -> tuple[str | None, int | None, str | None]:
@@ -72,6 +86,43 @@ def parse_code_year_from_stem(stem: str) -> tuple[str | None, int | None]:
         except ValueError:
             return parts[0], None
     return None, None
+
+
+def result_exists(code: str, year: int) -> bool:
+    md_path, js_path = _result_paths(code, year)
+    return md_path.is_file() or js_path.is_file()
+
+
+def overwrite_block_reason(code: str, year: int, allow: bool) -> str | None:
+    if result_exists(code, year) and not allow:
+        return "已有该年报的结果。若要覆盖，请勾选「允许覆盖已有结果」后再开始分析。"
+    return None
+
+
+def plan_or_delete(
+    filename: str | None, pending: str | None
+) -> tuple[str, str | None, list[str]]:
+    """Two-step delete: first click arms, second click on the same item removes files."""
+    stem = normalize_result_stem(filename)
+    if not stem:
+        return "请先选择要删除的结果。", pending, []
+    if pending != stem:
+        return (
+            "再点一次「删除所选结果」以确认删除该套结果。",
+            stem,
+            [],
+        )
+    removed = delete_result_pair(stem)
+    if not removed:
+        return f"文件不存在或不在 out/：{filename}", None, []
+    return f"已删除：{', '.join(removed)}", None, removed
+
+
+def list_hint_text(count: int | None = None) -> str:
+    n = len(list_out_choices()) if count is None else count
+    if n == 0:
+        return "还没有结果。分析完成后会列在这里。"
+    return f"共 {n} 套结果。在列表中选中即可打开；同一项再点一次「删除所选结果」才会删掉。"
 
 
 def delete_result_pair(stem: str) -> list[str]:
@@ -298,23 +349,61 @@ def _status_line(msg: str) -> str:
     return f"出错：{msg}"
 
 
+def _hold_view() -> tuple[Any, ...]:
+    import gradio as gr
+
+    return tuple(gr.update() for _ in range(9))
+
+
 def _error_outputs(msg: str) -> tuple[Any, ...]:
-    """summary, md, dl_md, dl_json, status, file_choices."""
+    """summary, md, downloads, status, list, code, year, hint — 报错不写入底稿区。"""
     import gradio as gr
 
     dl_md, dl_json = _empty_downloads()
+    choices = list_out_choices()
     return (
-        msg,
-        msg,
+        "",
+        "",
         dl_md,
         dl_json,
         _status_line(msg),
-        gr.update(choices=list_out_choices()),
+        gr.update(choices=choices),
+        gr.update(),
+        gr.update(),
+        list_hint_text(len(choices)),
+    )
+
+
+def _filled_view(
+    *,
+    summary: str,
+    md: str,
+    dl_md: Any,
+    dl_json: Any,
+    status: str,
+    list_value: str | None,
+    code: str | None = None,
+    year: int | None = None,
+    sync_inputs: bool = False,
+) -> tuple[Any, ...]:
+    import gradio as gr
+
+    choices = list_out_choices()
+    return (
+        summary,
+        md,
+        dl_md,
+        dl_json,
+        status,
+        gr.update(choices=choices, value=list_value),
+        gr.update(value=code) if sync_inputs else gr.update(),
+        gr.update(value=year) if sync_inputs else gr.update(),
+        list_hint_text(len(choices)),
     )
 
 
 def do_run(
-    code: str, year: Any, force_fetch: bool
+    code: str, year: Any, force_fetch: bool, allow_overwrite: bool
 ) -> tuple[Any, ...]:
     """Run pipeline; never raise — return friendly Chinese errors for the UI."""
     import gradio as gr
@@ -322,8 +411,11 @@ def do_run(
     try:
         code_s, year_i, err = _parse_inputs(code, year)
         if err:
-            return _error_outputs(err)
+            return _error_outputs(err) + (gr.update(),)
         assert code_s is not None and year_i is not None
+        blocked = overwrite_block_reason(code_s, year_i, bool(allow_overwrite))
+        if blocked:
+            return _error_outputs(blocked) + (gr.update(),)
         payload = pipeline_run(code_s, year_i, force_fetch=bool(force_fetch))
         summary = summary_markdown(_summary_from_payload(payload))
         md_path = Path(payload["workpaper_md"])
@@ -336,75 +428,78 @@ def do_run(
         stem = result_stem(code_s, year_i)
         status = (
             f"分析完成。结果已保存为 out/{stem}.md"
-            f"（及同名 .json）。可下载或从下方列表打开。"
+            f"（及同名 .json）。可从下方列表再次打开。"
         )
-        return (
-            summary,
-            md,
-            dl_md,
-            dl_json,
-            status,
-            gr.update(choices=list_out_choices(), value=stem),
+        view = _filled_view(
+            summary=summary,
+            md=md,
+            dl_md=dl_md,
+            dl_json=dl_json,
+            status=status,
+            list_value=stem,
+            code=code_s,
+            year=year_i,
+            sync_inputs=True,
         )
-    except Exception as exc:  # noqa: BLE001 — surface to UI, keep process alive
-        return _error_outputs(str(exc))
+        return view + (gr.update(value=False),)
+    except Exception as exc:  # noqa: BLE001
+        return _error_outputs(str(exc)) + (gr.update(),)
 
 
 def do_show(code: str, year: Any) -> tuple[Any, ...]:
     """Load existing result by code/year; fast path — should not share run queue."""
-    import gradio as gr
-
     try:
         code_s, year_i, err = _parse_inputs(code, year)
         if err:
             if err in ("请填写证券代码。", "请填写有效年份。"):
-                tip = (
-                    "请填写证券代码和年份后再点「查看已有结果」；"
-                    "也可直接在下方「本地已有结果」中选择一套结果，再点「打开所选结果」。"
+                return _error_outputs(
+                    "请填写证券代码和年份后再点「查看已有结果」，"
+                    "或直接在下方列表中点选一套结果。"
                 )
-                return _error_outputs(tip)
             return _error_outputs(err)
         assert code_s is not None and year_i is not None
 
         md_path, js_path = _result_paths(code_s, year_i)
         if not md_path.is_file():
-            msg = (
-                f"未找到已有结果说明：{md_path}\n"
-                f"请先「开始分析」，或从下方「本地已有结果」列表中选择打开。"
+            return _error_outputs(
+                f"未找到已有结果说明：{md_path.name}。"
+                "请先「开始分析」，或从下方列表中点选。"
             )
-            return _error_outputs(msg)
 
         md = md_path.read_text(encoding="utf-8")
         summary = summary_markdown(_summary_from_files(code_s, year_i, md_path, js_path))
         dl_md, dl_json = _download_updates(md_path, js_path)
-        status = f"已打开本地结果：{md_path.name}"
-        return (
-            summary,
-            md,
-            dl_md,
-            dl_json,
-            status,
-            gr.update(choices=list_out_choices(), value=result_stem(code_s, year_i)),
+        return _filled_view(
+            summary=summary,
+            md=md,
+            dl_md=dl_md,
+            dl_json=dl_json,
+            status=f"已打开本地结果：{md_path.name}",
+            list_value=result_stem(code_s, year_i),
+            code=code_s,
+            year=year_i,
+            sync_inputs=True,
         )
-    except Exception as exc:  # noqa: BLE001 — surface to UI, keep process alive
+    except Exception as exc:  # noqa: BLE001
         return _error_outputs(str(exc))
 
 
-def do_refresh_list() -> Any:
+def do_refresh_list() -> tuple[Any, Any]:
     import gradio as gr
 
     choices = list_out_choices()
-    return gr.update(choices=choices, value=None), f"已刷新列表，共 {len(choices)} 套结果。"
+    return (
+        gr.update(choices=choices, value=None),
+        list_hint_text(len(choices)),
+    )
 
 
 def do_open_selected(filename: str | None) -> tuple[Any, ...]:
-    """Open a result pair picked from out/ list (one row per stem)."""
-    import gradio as gr
-
+    """Open a result pair; empty selection from list-change is ignored."""
     try:
         stem = normalize_result_stem(filename)
         if not stem:
-            return _error_outputs("请先在列表中选择一套结果。")
+            return _hold_view()
         md_path, js_path = paths_for_stem(stem)
         if md_path.parent.resolve() != OUT.resolve() or js_path.parent.resolve() != OUT.resolve():
             return _error_outputs(f"文件不存在或不在 out/ 目录：{filename}")
@@ -428,28 +523,20 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
                     _summary_from_files(code_s, year_i, md_path, js_path)
                 )
             else:
-                card = summary_markdown(
-                    {
-                        "结果说明文件": str(md_path),
-                        "已找到": True,
-                        **(
-                            {"结果数据文件": str(js_path)}
-                            if js_path.is_file()
-                            else {}
-                        ),
-                    }
-                )
+                card = summary_markdown({"已找到": True, "证券代码": code_s, "年份": year_i})
             dl_md, dl_json = _download_updates(
                 md_path, js_path if js_path.is_file() else None
             )
-            status = f"已打开：{md_path.name}"
-            return (
-                card,
-                md,
-                dl_md,
-                dl_json,
-                status,
-                gr.update(choices=list_out_choices(), value=stem),
+            return _filled_view(
+                summary=card,
+                md=md,
+                dl_md=dl_md,
+                dl_json=dl_json,
+                status=f"已打开：{md_path.name}",
+                list_value=stem,
+                code=code_s,
+                year=year_i,
+                sync_inputs=bool(code_s and year_i is not None),
             )
 
         try:
@@ -480,129 +567,69 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
             f"同名的结果说明 `.md` 不存在，无法展示全文。）"
         )
         dl_md, dl_json = _download_updates(None, js_path)
-        status = f"已打开：{js_path.name}（无配套 Markdown）"
-        return (
-            summary_markdown(summary),
-            md,
-            dl_md,
-            dl_json,
-            status,
-            gr.update(choices=list_out_choices(), value=stem),
+        return _filled_view(
+            summary=summary_markdown(summary),
+            md=md,
+            dl_md=dl_md,
+            dl_json=dl_json,
+            status=f"已打开：{js_path.name}（无配套 Markdown）",
+            list_value=stem,
+            code=code_s,
+            year=int(year_i) if year_i is not None else None,
+            sync_inputs=bool(code_s and year_i is not None),
         )
     except Exception as exc:  # noqa: BLE001
         return _error_outputs(str(exc))
 
 
+def do_open_button(filename: str | None) -> tuple[Any, ...]:
+    if not normalize_result_stem(filename):
+        return _error_outputs("请先在列表中选择一套结果。")
+    return do_open_selected(filename)
+
+
 def do_delete_selected(
-    filename: str | None, confirm: bool
+    filename: str | None, pending: str | None
 ) -> tuple[Any, ...]:
-    """Delete selected local result pair; clear the view and uncheck confirm."""
+    """Two-step delete; status is the only feedback channel."""
     import gradio as gr
 
     try:
-        if not filename:
-            dl_md, dl_json = _empty_downloads()
-            return (
-                "",
-                "",
-                dl_md,
-                dl_json,
-                "请先选择要删除的结果。",
-                gr.update(choices=list_out_choices()),
-                "请先选择要删除的结果。",
-                gr.update(),
-            )
-        if not confirm:
-            return (
-                gr.update(),
-                gr.update(),
-                gr.update(),
-                gr.update(),
-                gr.update(),
-                gr.update(),
-                "未勾选「确认删除」。请勾选后再点删除。",
-                gr.update(),
-            )
-        stem = normalize_result_stem(filename)
-        if not stem:
-            dl_md, dl_json = _empty_downloads()
-            return (
-                "",
-                "",
-                dl_md,
-                dl_json,
-                "请先选择要删除的结果。",
-                gr.update(choices=list_out_choices()),
-                "请先选择要删除的结果。",
-                gr.update(value=False),
-            )
-        md_path, js_path = paths_for_stem(stem)
-        if md_path.parent.resolve() != OUT.resolve():
-            dl_md, dl_json = _empty_downloads()
-            return (
-                "",
-                "",
-                dl_md,
-                dl_json,
-                f"文件不存在或不在 out/：{filename}",
-                gr.update(choices=list_out_choices()),
-                f"文件不存在或不在 out/：{filename}",
-                gr.update(value=False),
-            )
-        removed = delete_result_pair(stem)
+        msg, new_pending, removed = plan_or_delete(filename, pending)
         if not removed:
-            dl_md, dl_json = _empty_downloads()
-            note = f"文件不存在或不在 out/：{filename}"
-            return (
-                "",
-                "",
-                dl_md,
-                dl_json,
-                note,
-                gr.update(choices=list_out_choices(), value=None),
-                note,
-                gr.update(value=False),
-            )
+            held = list(_hold_view())
+            held[4] = msg
+            return tuple(held) + (new_pending,)
         dl_md, dl_json = _empty_downloads()
-        note = f"已删除：{', '.join(removed)}"
+        choices = list_out_choices()
         return (
             "",
             "",
             dl_md,
             dl_json,
-            note,
-            gr.update(choices=list_out_choices(), value=None),
-            note,
-            gr.update(value=False),
+            msg,
+            gr.update(choices=choices, value=None),
+            gr.update(),
+            gr.update(),
+            list_hint_text(len(choices)),
+            new_pending,
         )
     except Exception as exc:  # noqa: BLE001
-        import gradio as gr
-
-        return (
-            gr.update(),
-            gr.update(),
-            gr.update(),
-            gr.update(),
-            f"删除失败：{exc}",
-            gr.update(choices=list_out_choices()),
-            f"删除失败：{exc}",
-            gr.update(),
-        )
+        return (*_hold_view()[:4], f"删除失败：{exc}", *_hold_view()[5:], pending)
 
 
 def _busy_ui() -> tuple[Any, ...]:
-    """Disable run/show/open while analysis runs so they cannot overwrite the view."""
     import gradio as gr
 
     return (
-        "正在分析…请稍候。完成后可查看结果。"
-        "点「取消分析」可取消仍在排队的任务；已经开始的下载或抽取可能仍会跑完。"
-        "分析完成前不能打开或删除其他结果。",
-        gr.update(interactive=False),  # btn_run
-        gr.update(interactive=False),  # btn_show
-        gr.update(interactive=False),  # btn_open
-        gr.update(interactive=False),  # btn_delete
-        gr.update(interactive=True),  # btn_cancel
+        "正在分析…请稍候。"
+        "点「取消排队」可取消尚未开始的任务；已经开始的下载或抽取可能仍会跑完。"
+        "完成前不能打开或删除结果。",
+        gr.update(interactive=False),
+        gr.update(interactive=False),
+        gr.update(interactive=False),
+        gr.update(interactive=False),
+        gr.update(interactive=True),
     )
 
 
@@ -610,7 +637,7 @@ def _idle_ui(status_msg: str | None = None) -> tuple[Any, ...]:
     import gradio as gr
 
     return (
-        status_msg or "空闲。可开始分析，或查看 / 管理本地已有结果。",
+        status_msg or "空闲。可开始分析，或从下方列表打开已有结果。",
         gr.update(interactive=True),
         gr.update(interactive=True),
         gr.update(interactive=True),
@@ -623,36 +650,37 @@ def build_app():
     import gradio as gr
 
     with gr.Blocks(title="科创企业盈利质量审查") as demo:
+        pending_delete = gr.State(None)
+        gr.Markdown("# 科创企业盈利质量审查 · 本地演示")
         gr.Markdown(
-            """
-# 科创企业盈利质量审查 · 本地演示
-
-本页仅供**本地演示**与结果复核，**不是信用评级**，也不输出违约概率或授信结论。
-
-运行前须配置接口密钥：请在仓库根目录 `.env` 填写 `OPENAI_API_KEY`；如使用兼容接口，还需配置 `OPENAI_BASE_URL`。未配置时无法运行智能体抽取。
-
-**说明**
-- 「开始分析」可能较久（首次下载年报并抽取 PDF 时尤其如此，可能数分钟）。请耐心等待，勿重复点击。
-- 结果会保存为 `out/代码_年份_workpaper.md`（及同名 `.json`）。下方列表按公司+年份各占一行。
-- 「查看已有结果」只读本地文件，不跟长时间分析挤队。分析进行中不能打开或删除结果。
-            """.strip()
+            "本地复核底稿用，**不是信用评级**。运行前在仓库根目录 `.env` 填写 `OPENAI_API_KEY`。"
         )
+        with gr.Accordion("使用说明", open=False):
+            gr.Markdown(
+                """
+- 「开始分析」可能较久（首次下载年报时尤其如此）。请勿重复点击。
+- 已有同一代码和年份的结果时，须勾选「允许覆盖已有结果」才会重跑。
+- 下方列表选中即可打开，并写回上面的代码和年份。删除须对同一项点两次。
+- 「取消排队」只取消还没开始的任务。
+                """.strip()
+            )
 
         status = gr.Textbox(
             label="当前状态",
-            value="空闲。可开始分析，或查看 / 管理本地已有结果。",
+            value="空闲。可开始分析，或从下方列表打开已有结果。",
             interactive=False,
             lines=2,
         )
 
         with gr.Row():
             code = gr.Textbox(label="证券代码", placeholder="例如 688696", scale=2)
-            year = gr.Number(label="年份", value=2023, precision=0, scale=1)
+            year = gr.Number(label="年份", value=None, precision=0, scale=1)
             force_fetch = gr.Checkbox(label="强制重新下载年报", value=False, scale=1)
+            allow_overwrite = gr.Checkbox(label="允许覆盖已有结果", value=False, scale=1)
 
         with gr.Row():
             btn_run = gr.Button("开始分析", variant="primary")
-            btn_cancel = gr.Button("取消分析", variant="stop", interactive=False)
+            btn_cancel = gr.Button("取消排队", variant="stop", interactive=False)
             btn_show = gr.Button("查看已有结果")
 
         summary = gr.Markdown(label="结果摘要")
@@ -666,7 +694,8 @@ def build_app():
                 label="下载结果数据（.json）", value=_NO_FILE, interactive=False
             )
 
-        gr.Markdown("### 本地已有结果（`out/` 目录，一套结果一行）")
+        gr.Markdown("### 本地已有结果")
+        list_hint = gr.Markdown(list_hint_text())
         file_list = gr.Dropdown(
             label="已有结果（公司 / 年份 + 修改时间）",
             choices=list_out_choices(),
@@ -677,13 +706,18 @@ def build_app():
             btn_refresh = gr.Button("刷新列表")
             btn_open = gr.Button("打开所选结果")
             btn_delete = gr.Button("删除所选结果", variant="stop")
-        confirm_delete = gr.Checkbox(
-            label="确认删除（勾选后才会真正删除该套结果的 .md 与 .json）",
-            value=False,
-        )
-        manage_note = gr.Textbox(label="管理操作提示", interactive=False)
 
-        result_outputs = [summary, workpaper, dl_md, dl_json, status, file_list]
+        view_outputs = [
+            summary,
+            workpaper,
+            dl_md,
+            dl_json,
+            status,
+            file_list,
+            code,
+            year,
+            list_hint,
+        ]
 
         run_prep = btn_run.click(
             fn=_busy_ui,
@@ -694,8 +728,8 @@ def build_app():
         )
         run_job = run_prep.then(
             fn=do_run,
-            inputs=[code, year, force_fetch],
-            outputs=result_outputs,
+            inputs=[code, year, force_fetch, allow_overwrite],
+            outputs=view_outputs + [allow_overwrite],
             concurrency_limit=1,
             concurrency_id="pipeline_run",
             show_progress="full",
@@ -713,7 +747,7 @@ def build_app():
             cancels=[run_job],
             queue=False,
         ).then(
-            fn=lambda: _idle_ui("已取消分析（若任务已在执行中，当前这一步可能仍会跑完）。"),
+            fn=lambda: _idle_ui("已取消排队（若任务已在执行中，当前这一步可能仍会跑完）。"),
             outputs=[status, btn_run, btn_show, btn_open, btn_delete, btn_cancel],
             queue=False,
             show_progress="hidden",
@@ -722,7 +756,7 @@ def build_app():
         btn_show.click(
             fn=do_show,
             inputs=[code, year],
-            outputs=result_outputs,
+            outputs=view_outputs,
             queue=False,
             show_progress="minimal",
         )
@@ -730,30 +764,28 @@ def build_app():
         btn_refresh.click(
             fn=do_refresh_list,
             inputs=None,
-            outputs=[file_list, manage_note],
+            outputs=[file_list, list_hint],
             queue=False,
             show_progress="hidden",
         )
-        btn_open.click(
+        file_list.change(
             fn=do_open_selected,
             inputs=[file_list],
-            outputs=result_outputs,
+            outputs=view_outputs,
+            queue=False,
+            show_progress="minimal",
+        )
+        btn_open.click(
+            fn=do_open_button,
+            inputs=[file_list],
+            outputs=view_outputs,
             queue=False,
             show_progress="minimal",
         )
         btn_delete.click(
             fn=do_delete_selected,
-            inputs=[file_list, confirm_delete],
-            outputs=[
-                summary,
-                workpaper,
-                dl_md,
-                dl_json,
-                status,
-                file_list,
-                manage_note,
-                confirm_delete,
-            ],
+            inputs=[file_list, pending_delete],
+            outputs=view_outputs + [pending_delete],
             queue=False,
             show_progress="hidden",
         )

@@ -11,15 +11,19 @@ from profit_restate.web import (
     _summary_from_files,
     _summary_from_payload,
     delete_result_pair,
+    list_hint_text,
     list_out_choices,
     normalize_result_stem,
+    overwrite_block_reason,
     parse_code_year_from_stem,
+    plan_or_delete,
     summary_markdown,
 )
 
 
 def test_parse_inputs():
     assert _parse_inputs("", 2023)[2] == "请填写证券代码。"
+    assert _parse_inputs("688696", None)[2] == "请填写有效年份。"
     assert _parse_inputs("688696", "x")[2] == "请填写有效年份。"
     assert _parse_inputs("688696", 1980)[2] == "年份超出合理范围。"
     code, year, err = _parse_inputs("688696", 2023.0)
@@ -130,7 +134,18 @@ def test_live_summary_formats_units():
     assert "试算" not in md
 
 
-def test_status_line_skips_prefix_for_guides():
+def test_overwrite_and_two_step_delete(tmp_path, monkeypatch):
+    monkeypatch.setattr("profit_restate.web.OUT", tmp_path)
+    (tmp_path / "688696_2023_workpaper.md").write_text("# md", encoding="utf-8")
+    assert overwrite_block_reason("688696", 2023, False)
+    assert overwrite_block_reason("688696", 2023, True) is None
+    assert overwrite_block_reason("000000", 2099, False) is None
+    msg, pending, removed = plan_or_delete("688696_2023_workpaper", None)
+    assert "再点一次" in msg and pending == "688696_2023_workpaper" and removed == []
+    msg, pending, removed = plan_or_delete("688696_2023_workpaper", pending)
+    assert "已删除" in msg and pending is None and removed
+    assert list_hint_text(0) == "还没有结果。分析完成后会列在这里。"
+    assert "选中即可打开" in list_hint_text(2)
     assert _status_line("请填写证券代码。") == "请填写证券代码。"
     assert _status_line("【配置】未配置 OPENAI_API_KEY") == "【配置】未配置 OPENAI_API_KEY"
     assert _status_line("boom") == "出错：boom"
