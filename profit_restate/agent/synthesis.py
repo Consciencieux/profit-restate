@@ -1,4 +1,4 @@
-"""One-shot agent paragraph that restates table bands; must not change numbers."""
+"""Whole-report judgment. Numbers are evidence, not an inventory."""
 
 from __future__ import annotations
 
@@ -15,14 +15,14 @@ from profit_restate.workpaper import indicator_meanings
 load_dotenv(ROOT / ".env")
 
 _SYSTEM = (
-    "你写一段对整份审查底稿的综合判断，250字以内，书面语，不分点。"
-    "对象是整份报告，不是只解说调整后那张表。"
-    "须交代：账面利润与还原后是否盈利；补助和资本化起了什么作用；"
-    "摊销是否采信；项目清单、政策、出处、待人工是否限制结论。"
-    "禁止按指标逐条复述表格，禁止重复粘贴含义原句。"
-    "数字必须与用户给定值一致，不得改还原利润。"
+    "你根据底稿做完整分析，350到500字，书面语，分成两到三段，不要列点。"
+    "读者已经看过前面的表，不要再按字段报数。"
+    "要回答的是：这家公司当期自身能不能赚钱；补助在盈亏里起了什么作用；"
+    "研发是当期消化还是后移，这和亏损/盈利是什么关系；"
+    "哪些未核对事项会让上述判断站不住。"
+    "数字只在比较时出现，例如补助相对亏损或收入有多大、还原后亏损是扩大还是扭转。"
+    "还原利润的万元数必须出现一次且与用户给定值一致。"
     "不得写信用评级或授信结论。"
-    "若有待人工事项，文末一句标明以上为试算。"
 )
 
 
@@ -35,7 +35,18 @@ def _wan(x: Any) -> str:
 def _pct(x: Any) -> str:
     if x is None:
         return "—"
-    return f"{float(x) * 100:.1f}%"
+    return f"{x * 100:.1f}%"
+
+
+def _num(x: Any) -> float | None:
+    if x is None or x == "—":
+        return None
+    if isinstance(x, (int, float)):
+        return float(x)
+    try:
+        return float(str(x).replace(",", "").replace("%", ""))
+    except ValueError:
+        return None
 
 
 def synthesis_facts(
@@ -53,83 +64,118 @@ def synthesis_facts(
     label = (name or "").strip()
     title = f"{label}（{code}）{year}" if label and label != str(code) else f"{code} {year}"
     fn = footnote or {}
+    totals = totals or {}
     a_accepted = restate.get("A_accepted")
     if a_accepted is None:
         a_accepted = True
-    policy = str(fn.get("policy_text") or "").strip()
-    projects = fn.get("grant_projects") or []
+    p = restate.get("P")
+    if p is None:
+        p = totals.get("P")
+    s = restate.get("S_nr")
+    if s is None:
+        s = fn.get("S_nr_yuan")
+    c = restate.get("C")
+    if c is None:
+        c = fn.get("C_yuan")
     return {
         "公司": title,
-        "调整前利润总额_万元": _wan(restate.get("P") if restate.get("P") is not None else (totals or {}).get("P")),
-        "非经常补助_万元": _wan(restate.get("S_nr") if restate.get("S_nr") is not None else fn.get("S_nr_yuan")),
-        "本期资本化_万元": _wan(restate.get("C") if restate.get("C") is not None else fn.get("C_yuan")),
+        "账面利润_万元": _wan(p),
+        "营业收入_万元": _wan(totals.get("R") if totals.get("R") is not None else restate.get("R")),
+        "费用化研发_万元": _wan(totals.get("E") if totals.get("E") is not None else restate.get("E")),
+        "非经常补助_万元": _wan(s),
+        "计入损益补助_万元": _wan(fn.get("pl_grant_total_yuan")),
+        "本期资本化_万元": _wan(c),
         "摊销抽出_万元": _wan(restate.get("A_extracted") if restate.get("A_extracted") is not None else fn.get("A_yuan")),
-        "摊销计入还原_万元": _wan(restate.get("A_applied")),
         "摊销已采信": bool(a_accepted),
         "还原利润_万元": _wan(restate.get("P_star")),
-        "还原利润含义": meaning["P_star"],
-        "D_S": _pct(restate.get("D_S")),
-        "D_S含义": meaning["D_S"],
-        "D_S_R": _pct(restate.get("D_S_R")),
-        "D_S_R含义": meaning["D_S_R"],
-        "kappa": _pct(restate.get("kappa")),
-        "kappa含义": meaning["kappa"],
-        "rho_star": _pct(restate.get("rho_star")),
-        "rho_star含义": meaning["rho_star"],
-        "项目级补助条数": len(projects) if isinstance(projects, list) else 0,
-        "已抽出资本化政策": bool(policy),
-        "出处条数": len(citations or []),
+        "账面符号": "亏" if p is not None and float(p) < 0 else "盈",
+        "还原符号": "亏" if restate.get("P_star") is not None and float(restate["P_star"]) < 0 else "盈",
+        "补助占收入": _pct(restate.get("D_S_R")),
+        "资本化占研发": _pct(restate.get("kappa")),
+        "研发占收入": _pct(restate.get("rho_star")),
+        "项目级补助条数": len(fn.get("grant_projects") or []),
+        "已抽出资本化政策": bool(str(fn.get("policy_text") or "").strip()),
         "待人工": pending_names,
+        "含义_还原": meaning["P_star"],
     }
 
 
 def fallback_synthesis(facts: dict[str, Any]) -> str:
-    """Combination template, not a row-by-row readout."""
+    """Compare magnitudes and draw conclusions; do not inventory fields."""
     name = facts.get("公司") or "该公司"
-    p_star = facts.get("还原利润_万元") or "—"
-    p = facts.get("调整前利润总额_万元") or "—"
-    grant_rev = facts.get("D_S_R含义") or ""
-    kappa = facts.get("kappa含义") or ""
-    rho = facts.get("rho_star含义") or ""
-    p_msg = facts.get("还原利润含义") or ""
-    text = (
-        f"{name}调整前利润总额为{p}万元，还原后为{p_star}万元。"
-        f"{p_msg}。"
-    )
-    if "不是收入的主要来源" in grant_rev or "不高" in grant_rev or "很低" in grant_rev:
-        text += "非经常补助相对收入不高，亏损或盈利格局并非主要靠补助支撑。"
-    elif "偏高" in grant_rev:
-        text += "非经常补助相对收入已经偏高，阅读利润时需单独看待补助贡献。"
-    elif "不能判断" in (facts.get("D_S含义") or ""):
-        text += "利润总额为负，不宜用占利润的比例判断补助依赖，应看占收入的比例。"
-    if "无资本化" in kappa:
-        text += "本期研发全部费用化，不存在资本化抬高利润。"
-    elif "后移" in kappa or "未计入" in kappa:
-        text += "存在资本化，部分研发费用未进入当期。"
-    if "很高" in rho or "较高" in rho:
-        text += "研发投入强度高，若同时亏损，属于投入尚未被收入覆盖。"
-    if facts.get("摊销已采信") is False:
-        text += "抽出摊销未采信，还原未加回。"
-    if not facts.get("已抽出资本化政策"):
-        text += "资本化政策未抽出。"
+    p = _num(facts.get("账面利润_万元"))
+    p_star = _num(facts.get("还原利润_万元"))
+    s = _num(facts.get("非经常补助_万元"))
+    pl = _num(facts.get("计入损益补助_万元"))
+    c = _num(facts.get("本期资本化_万元"))
+    e = _num(facts.get("费用化研发_万元"))
+    r = _num(facts.get("营业收入_万元"))
+    p_star_s = facts.get("还原利润_万元") or "—"
+    book = facts.get("账面符号")
+    rest = facts.get("还原符号")
+
+    if book == "盈" and rest == "亏":
+        head = (
+            f"{name}账面盈利在本底稿口径下站不住。"
+            f"还原利润{p_star_s}万元已转为亏损，说明当期披露的盈利主要来自非经常补助或资本化，而不是经营本身。"
+        )
+    elif rest == "亏":
+        head = (
+            f"{name}当期自身没有赚到钱。"
+            f"账面已是亏损，还原利润{p_star_s}万元后亏损仍然在，补助没有把公司做成盈利。"
+        )
+        if p is not None and p_star is not None and p_star < p:
+            head += "剔除后亏损进一步扩大，补助只是减轻了账面亏损幅度。"
+    else:
+        head = (
+            f"{name}按本底稿口径剔除后仍为盈利，还原利润{p_star_s}万元。"
+            "当期盈利不需要靠本期补助或资本化才能成立。"
+        )
+
+    mid = ""
+    if s is not None and s > 0:
+        if p is not None and abs(p) > 0 and s < 0.3 * abs(p):
+            mid += f"非经常补助{facts['非经常补助_万元']}万元，相对账面盈亏体量不大，改变不了方向。"
+        elif rest == "亏":
+            mid += f"非经常补助{facts['非经常补助_万元']}万元进入利润，但相对还原后的亏损仍不够扭转。"
+        else:
+            mid += f"非经常补助{facts['非经常补助_万元']}万元对利润有贡献，需看剔除后是否仍盈利。"
+        if facts.get("补助占收入") not in {None, "—"}:
+            mid += f"该笔补助约占收入{facts['补助占收入']}，不是收入的主要来源。"
+        if pl is not None and s is not None and abs(pl - s) > 0.1:
+            mid += "计入损益的补助合计与非经常口径对不上，补助金额本身还不能定论。"
     if int(facts.get("项目级补助条数") or 0) == 0:
-        text += "未见项目级补助清单。"
-    if int(facts.get("出处条数") or 0) == 0:
-        text += "事实出处未列页码。"
-    pending = facts.get("待人工") or []
+        mid += "项目构成未抽出，无法判断补助是零散补贴还是少数大额项目。"
+
+    rd = ""
+    if c is None or abs(c) < 0.05:
+        rd += "本期没有资本化，利润没有被研发资本化抬高。"
+    else:
+        rd += (
+            f"本期资本化{facts['本期资本化_万元']}万元，占研发投入{facts.get('资本化占研发') or '—'}，"
+            "一部分研发没有进当期费用，阅读利润时要考虑费用后移。"
+        )
+    if e is not None and r is not None and r > 0 and e / r >= 0.3:
+        rd += (
+            f"费用化研发{facts['费用化研发_万元']}万元，已相当于收入的{facts.get('研发占收入') or '—'}，"
+            "高研发投入和当期亏损是同一件事情：投入尚未被收入覆盖。"
+        )
+    elif e is not None:
+        rd += f"费用化研发{facts['费用化研发_万元']}万元。"
+    if facts.get("摊销已采信") is False:
+        rd += f"抽出摊销{facts.get('摊销抽出_万元')}万元未采信，摊销对还原利润的影响还不能写入结论。"
+    if not facts.get("已抽出资本化政策") and c is not None and c > 0:
+        rd += "资本化政策未抽出，无法核对这些资本化是否有依据。"
+
+    tail = ""
+    pending = [str(x) for x in (facts.get("待人工") or []) if x]
     if pending:
-        shown = "、".join(str(x) for x in pending[:4] if x)
-        text += f"待人工包括{shown}，以上为试算。"
-    return text
+        tail = "在" + "、".join(pending[:4]) + "核对完成前，以上分析只能作为试算，不能写成已核对结论。"
+    return head + mid + rd + tail
 
 
 def _compact_number(text: str) -> str:
-    return (
-        str(text)
-        .replace(",", "")
-        .replace("，", "")
-        .replace(" ", "")
-    )
+    return str(text).replace(",", "").replace("，", "").replace(" ", "")
 
 
 def _has_figure(body: str, figure: Any) -> bool:
@@ -142,16 +188,10 @@ def _has_figure(body: str, figure: Any) -> bool:
 
 
 def synthesis_numbers_ok(text: str, facts: dict[str, Any]) -> bool:
-    body = _compact_number(text)
-    if not _has_figure(body, facts.get("还原利润_万元")):
-        return False
-    if not _has_figure(body, facts.get("D_S_R")):
-        return False
-    return True
+    return _has_figure(_compact_number(text), facts.get("还原利润_万元"))
 
 
 def write_synthesis(facts: dict[str, Any]) -> str:
-    """Call the model once. On any failure or number mismatch return the fallback."""
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key:
         return fallback_synthesis(facts)
@@ -160,14 +200,13 @@ def write_synthesis(facts: dict[str, Any]) -> str:
     model = os.getenv("MODEL", "gpt-4o-mini")
     payload = {
         "model": model,
-        "temperature": 0.2,
+        "temperature": 0.3,
         "messages": [
             {"role": "system", "content": _SYSTEM},
             {
                 "role": "user",
                 "content": (
-                    "根据整份底稿事实写综合判断，不要只解说调整后指标表。"
-                    "还原利润必须出现用户给出的万元数。\n"
+                    "根据下列底稿事实做分析，不要摘录表格。\n"
                     + json.dumps(facts, ensure_ascii=False)
                 ),
             },

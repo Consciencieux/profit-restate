@@ -58,23 +58,31 @@ def test_fallback_synthesis_uses_table_bands():
         code="688107",
         year=2023,
         name="安路科技",
-        totals={"P": -197_188_000},
+        totals={"P": -197_188_000, "R": 700_786_000, "E": 384_159_000},
         restate={
             "P": -197_188_000,
+            "S_nr": 17_249_882.39,
+            "C": 0.0,
             "P_star": -214_437_882.39,
             "D_S": 0.087,
             "D_S_R": 0.025,
             "kappa": 0.0,
             "rho_star": 0.548,
             "D_S_distorted": True,
+            "A_accepted": True,
         },
         pending_names=["两套政府补助口径"],
+        footnote={"pl_grant_total_yuan": 18_722_364.26},
     )
     text = fallback_synthesis(facts)
     assert "安路科技（688107）2023" in text
-    assert "还原后为" in text
+    assert "自身没有赚到钱" in text
+    assert "没有把公司做成盈利" in text
+    assert "改变不了方向" in text
+    assert "没有被研发资本化抬高" in text
+    assert "投入尚未被收入覆盖" in text
     assert "试算" in text
-    assert "D_S为" not in text
+    assert "调整前利润总额为" not in text
 
 
 def test_synthesis_rejects_wrong_restated_profit():
@@ -82,19 +90,15 @@ def test_synthesis_rejects_wrong_restated_profit():
         code="688107",
         year=2023,
         name="安路科技",
-        totals={"P": -197_188_000},
+        totals={"P": -197_188_000, "R": 700_786_000},
         restate={
             "P": -197_188_000,
             "P_star": -214_437_882.39,
-            "D_S": 0.087,
             "D_S_R": 0.025,
-            "kappa": 0.0,
-            "rho_star": 0.548,
-            "D_S_distorted": True,
         },
         pending_names=[],
     )
     bad = "安路科技还原利润为-19,718.8万元，补助影响不大。"
-    good = "安路科技还原后为-21,443.8万元，占收入2.5%，自身仍亏损。"
+    good = "自身仍亏损，还原利润-21,443.8万元，补助改变不了方向。"
     assert synthesis_numbers_ok(bad, facts) is False
     assert synthesis_numbers_ok(good, facts) is True
