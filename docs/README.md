@@ -13,7 +13,7 @@
 | **`docs/product/`** | 审查员视角、评委、答辩 | 主张、底稿怎么读、案例验收数字 | 实现代码结构 |
 | **`docs/engineering/`** | 开发者 | 模块边界、数据源、核对器、测试、uv/.env | 赛题创新叙事（→ 方案书） |
 
-方案书仓 [gonghang-cup](https://github.com/Consciencieux/gonghang-cup) 仍是**产品与公式真相源**（`main.tex`、`docs/innovation.md`、`docs/architecture.md`）。本仓 `docs/` 只写「实现侧如何对齐那套口径」，不整份搬方案书。
+方案书仓 [Gitee gonghang-cup](https://gitee.com/Hackintosh_HD/gonghang-cup)（[GitHub](https://github.com/Consciencieux/gonghang-cup)）仍是产品与设计说明的依据（`main.tex`、`docs/innovation.md`、`docs/architecture.md`）。本仓 `docs/` 只写实现侧如何对齐，不整份搬方案书。
 
 ## 本目录结构
 

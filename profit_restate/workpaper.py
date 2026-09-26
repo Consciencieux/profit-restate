@@ -53,7 +53,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
         layer_note = ""
 
     lines = [
-        f"# 盈利质量穿透审查底稿 · {p.get('name', '')}（{p['code']}）{p['year']}",
+        f"# 科创企业盈利质量审查底稿 · {p.get('name', '')}（{p['code']}）{p['year']}",
         "",
         f"- 数据来源（合计）：`{t.get('source')}`",
         f"- 分层口径：`{layer}`{layer_note}",
@@ -131,6 +131,22 @@ def _to_markdown(p: dict[str, Any]) -> str:
     else:
         for item in pending:
             lines.append(f"- **{item.get('name')}**：{item.get('detail')}")
+
+    lines += ["", "## 简要参考意见", ""]
+    opinion = p.get("reference_opinion")
+    if isinstance(opinion, dict):
+        status = opinion.get("status") or "deferred"
+        body = (opinion.get("text") or "").strip()
+        if status == "ready" and body:
+            lines.append(body)
+        elif status == "withheld":
+            lines.append(body or "核对未通过或数据未齐，暂不形成意见。")
+        else:
+            lines.append(body or "暂不形成意见（本栏已预留；生成逻辑尚未实现）。")
+    elif isinstance(opinion, str) and opinion.strip():
+        lines.append(opinion.strip())
+    else:
+        lines.append("暂不形成意见（本栏已预留；生成逻辑尚未实现）。")
 
     lines.append("")
     return "\n".join(lines)

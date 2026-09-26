@@ -26,6 +26,6 @@
 
 ## 真相源
 
-公式与创新叙事以方案书为准：https://github.com/Consciencieux/gonghang-cup（`main.tex`、`docs/innovation.md`、`docs/architecture.md`）。
+公式与创新叙事以方案书为准：https://gitee.com/Hackintosh_HD/gonghang-cup（GitHub：https://github.com/Consciencieux/gonghang-cup；`main.tex`、`docs/innovation.md`、`docs/architecture.md`）。
 
 快速跑通：根目录 [README](../../README.md)。

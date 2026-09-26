@@ -9,7 +9,7 @@
 
 ### 新增
 
-- 可运行原型：`profit_restate`（合计直读、附注工具、核对闸门、固定公式、一页底稿、CLI）
+- 可运行原型：`profit_restate`（合计直读、附注工具、核对闸门、固定步骤调整、一页底稿、CLI）
 - 用 **uv** + Python 3.12 管理依赖（`pyproject.toml` / `uv.lock`）
 - 无 API key 时的确定性附注抽取回退
 - 文档：`docs/product/`（含仓库简介）、`docs/engineering/`、`AGENTS.md`、`CONTRIBUTING.md`

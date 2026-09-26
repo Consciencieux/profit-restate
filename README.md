@@ -2,7 +2,7 @@
 
 科创企业政府补助与研发资本化的**利润还原**最小原型。
 
-- 方案书：[Consciencieux/gonghang-cup](https://github.com/Consciencieux/gonghang-cup)
+- 方案书：[Gitee](https://gitee.com/Hackintosh_HD/gonghang-cup) · [GitHub](https://github.com/Consciencieux/gonghang-cup)
 - 演示样本：待补（公司列表为空，待重新选定后再写入用例）
 
 **产品说明（仓库简介、硬规则、底稿怎么用）→ [docs/product/](docs/product/README.md)**（建议先读 [overview.md](docs/product/overview.md)）

@@ -62,6 +62,17 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
             R=float(totals.R),
         )
 
+    if report.blocked or rest is None:
+        reference_opinion = {
+            "status": "withheld",
+            "text": "核对未通过或数据未齐，暂不形成意见。",
+        }
+    else:
+        reference_opinion = {
+            "status": "deferred",
+            "text": "暂不形成意见（本栏已预留；生成逻辑尚未实现）。",
+        }
+
     payload: dict[str, Any] = {
         "code": code,
         "year": year,
@@ -72,6 +83,7 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
         "checker": report.to_dict(),
         "restate": rest.to_dict() if rest else None,
         "citations": footnote.get("citations") or [],
+        "reference_opinion": reference_opinion,
     }
     md, js = export_workpaper(payload)
     payload["workpaper_md"] = str(md)
