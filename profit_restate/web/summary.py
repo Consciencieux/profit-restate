@@ -9,10 +9,13 @@ from typing import Any
 from profit_restate.checker import (
     blocked_from_checker_dict,
     conclusion_verified_from_checker_dict,
+    item_detail,
     item_name,
     pending_from_checker_dict,
 )
 from profit_restate.paths import wan_round, yuan_to_wan
+
+_PENDING_KIND_PREFIXES = ("年报口径：", "抽取未完成：")
 
 
 def _fmt_wan(value: Any) -> str | None:
@@ -53,6 +56,28 @@ def indicator_how_to_read(
     }
 
 
+def pending_summary_label(item: Any) -> str:
+    """Short pending line for the web card: kind prefix + name when detail has it."""
+    name = item_name(item).strip()
+    detail = item_detail(item).strip()
+    for prefix in _PENDING_KIND_PREFIXES:
+        if detail.startswith(prefix):
+            kind = prefix.rstrip("：")
+            if name:
+                return f"{kind}：{name}"
+            # No name — keep a short slice of the detail after the prefix.
+            rest = detail[len(prefix) :].strip()
+            if not rest:
+                return kind
+            short = rest if len(rest) <= 40 else rest[:40].rstrip() + "…"
+            return f"{kind}：{short}"
+    return name or detail or ""
+
+
+def pending_labels_for_summary(pending: list) -> list[str]:
+    return [label for i in pending if (label := pending_summary_label(i))]
+
+
 def summary_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
     checker = payload["checker"]
     rest = payload.get("restate") or {}
@@ -62,7 +87,7 @@ def summary_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "名称": payload.get("name"),
         "核对是否阻断": blocked_from_checker_dict(checker),
         "结论已核对": conclusion_for_summary(checker, live=True),
-        "待人工核验": [item_name(i) for i in pending_from_checker_dict(checker)],
+        "待人工核验": pending_labels_for_summary(pending_from_checker_dict(checker)),
         **indicator_how_to_read(rest, payload.get("totals")),
         "结果说明文件": payload.get("workpaper_md"),
         "结果数据文件": payload.get("workpaper_json"),
@@ -90,7 +115,7 @@ def summary_from_files(
                     "名称": data.get("name"),
                     "核对是否阻断": blocked_from_checker_dict(checker),
                     "结论已核对": conclusion_for_summary(checker, live=False),
-                    "待人工核验": [item_name(i) for i in pending],
+                    "待人工核验": pending_labels_for_summary(pending),
                     **indicator_how_to_read(rest, data.get("totals")),
                 }
             )
@@ -130,18 +155,10 @@ def summary_markdown(summary: dict[str, Any] | None) -> str:
         f"**{head}**",
         "",
         f"- 核对阻断：{_zh_flag(summary.get('核对是否阻断'))}；结论已核对：{_zh_flag(summary.get('结论已核对'))}",
-        f"- 待人工：{pending_s}",
+        f"- 待人工核验：{pending_s}",
     ]
     if summary.get("还原利润"):
         lines.append(f"- 还原利润：{summary['还原利润']}")
-    for key, label in (
-        ("D_S", "$D_S$"),
-        ("D_S_R", "$D_S^{R}$"),
-        ("kappa", r"$\kappa$"),
-        ("rho_star", r"$\rho^{*}$"),
-    ):
-        if summary.get(key):
-            lines.append(f"- {label}：{summary[key]}")
     if summary.get("说明"):
         lines.append(f"- {summary['说明']}")
     return "\n".join(lines)

@@ -8,7 +8,6 @@ from typing import Any
 
 from profit_restate.checker import (
     blocked_from_checker_dict,
-    item_name,
     pending_from_checker_dict,
 )
 from profit_restate.paths import OUT
@@ -28,6 +27,7 @@ from profit_restate.web.results import (
 from profit_restate.web.summary import (
     conclusion_for_summary,
     indicator_how_to_read,
+    pending_labels_for_summary,
     summary_from_files,
     summary_from_payload,
     summary_markdown,
@@ -245,7 +245,7 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
             {
                 "核对是否阻断": blocked_from_checker_dict(checker),
                 "结论已核对": conclusion_for_summary(checker, live=False),
-                "待人工核验": [item_name(i) for i in pending],
+                "待人工核验": pending_labels_for_summary(pending),
                 **indicator_how_to_read(rest, data.get("totals")),
             }
         )
@@ -451,7 +451,7 @@ def build_app():
             gr.Markdown(
                 """
 - 「开始分析」可能较久（首次下载年报时尤其如此）。进度只显示在「当前状态」；请勿重复点击。
-- 已有同一代码和年份的结果时，须勾选「允许覆盖已有结果」才会重跑。
+- 已有同一代码和报告期年份的结果时，须勾选「允许覆盖已有结果」才会重跑。
 - 打开已有结果：只在「本地已有结果」里选中一项。分析进行中不能改列表、也不能删除。
 - 「取消排队」只取消还没开始的任务。删除须对同一项点两次。
                 """.strip()
@@ -468,7 +468,7 @@ def build_app():
         gr.Markdown("### 开始分析")
         with gr.Row():
             code = gr.Textbox(label="证券代码", placeholder="例如 688696", scale=2)
-            year = gr.Number(label="年份", value=None, precision=0, scale=1)
+            year = gr.Number(label="报告期年份", value=None, precision=0, scale=1)
         with gr.Row():
             force_fetch = gr.Checkbox(label="强制重新下载年报", value=False)
             allow_overwrite = gr.Checkbox(label="允许覆盖已有结果", value=False)
@@ -491,7 +491,7 @@ def build_app():
         list_hint = gr.Markdown(list_hint_text())
         with gr.Row():
             file_list = gr.Dropdown(
-                label="已有结果（公司 / 年份 + 修改时间）",
+                label="已有结果（公司 / 报告期年份 + 修改时间）",
                 choices=list_out_choices(),
                 value=None,
                 interactive=True,

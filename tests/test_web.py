@@ -131,9 +131,53 @@ def test_live_summary_formats_units():
     md = summary_markdown(summary)
     assert "极米科技（688696）" in md
     assert "-1,245.4万元" in md
+    assert "待人工核验：两套政府补助口径" in md
+    assert "待人工：" not in md.replace("待人工核验", "")
+    assert "$D_S$" not in md
+    assert "D_S" not in md
+    assert "kappa" not in md
+    assert "rho_star" not in md
+    assert r"$\kappa$" not in md
     assert "综合判断" not in md
     assert "盈利质量审查" not in md
     assert "试算" not in md
+
+
+def test_summary_pending_includes_kind_prefix():
+    payload = {
+        "code": "688696",
+        "year": 2023,
+        "name": "极米科技",
+        "checker": {
+            "是否阻断": False,
+            "结论已核对": False,
+            "待人工": [
+                {
+                    "名称": "资本化摊销",
+                    "是否通过": False,
+                    "说明": "年报口径：有资本化但未披露摊销。",
+                    "处理": "待人工",
+                },
+                {
+                    "名称": "本期资本化缺页码",
+                    "是否通过": False,
+                    "说明": "抽取未完成：金额有数但缺页码。",
+                    "处理": "待人工",
+                },
+            ],
+        },
+        "restate": {"P_star": 1_000_000.0},
+        "workpaper_md": "/tmp/x.md",
+        "workpaper_json": "/tmp/x.json",
+    }
+    summary = _summary_from_payload(payload)
+    assert summary["待人工核验"] == ["年报口径：资本化摊销", "抽取未完成：本期资本化缺页码"]
+    md = summary_markdown(summary)
+    assert "年报口径：资本化摊销" in md
+    assert "抽取未完成：本期资本化缺页码" in md
+    assert "待人工核验：" in md
+    assert "$D_S$" not in md
+
 
 
 def test_overwrite_and_two_step_delete(tmp_path, monkeypatch):
@@ -178,6 +222,16 @@ def test_run_progress_covers_status_only():
     assert "删除所选结果" in labels
     assert "查看已有结果" not in labels
     assert "打开所选结果" not in labels
+
+    field_labels = [
+        getattr(block, "label", None)
+        for block in demo.blocks.values()
+    ]
+    assert "报告期年份" in field_labels
+    assert "年份" not in field_labels
+    assert any(
+        isinstance(lbl, str) and "报告期年份" in lbl for lbl in field_labels
+    )
 
     busy_fns = [
         fn
