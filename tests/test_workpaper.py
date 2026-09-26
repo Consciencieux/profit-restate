@@ -56,7 +56,11 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "很高。高强度研发与当期亏损同时存在" in md
     assert "### 综合判断" not in md
     assert "综合判断：" in md
-    assert md.index("## 调整后") < md.index("综合判断：") < md.index("## 项目级补助")
+    assert md.index("## 调整项") < md.index("## 项目级补助") < md.index("## 调整后")
+    assert md.index("## 调整后") < md.index("综合判断：") < md.index("## 待人工核验")
+    assert md.index("## 待人工核验") < md.index("## 资本化依据")
+    assert md.index("## 资本化依据") < md.index("## 年报中的问询回复") < md.index("## 事实出处")
+    assert md.index("## 事实出处") < md.index("## 盈利质量审查")
     assert "## 资本化依据" in md
     assert "摘自年报第135页" in md
     assert "开发阶段满足资本化条件" in md
@@ -68,7 +72,6 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "东方财富利润表" in md
     assert "eastmoney_tabular" not in md
     assert "## 盈利质量审查" in md
-    assert md.index("## 待人工核验") < md.index("## 盈利质量审查")
     assert "简要参考意见" not in md
     assert "## 调整前" in md
     assert "不经模型" not in md

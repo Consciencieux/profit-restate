@@ -229,6 +229,22 @@ def _to_markdown(p: dict[str, Any]) -> str:
         ]
     lines += [
         "",
+        "## 项目级补助",
+        "",
+    ]
+    projects = f.get("grant_projects") or []
+    if not projects:
+        lines.append("无")
+    else:
+        lines.append("| 项目 | 金额（万元） | 页码 |")
+        lines.append("| --- | ---: | --- |")
+        for g in projects:
+            lines.append(
+                f"| {g.get('name','')} | {_w(g.get('amount_yuan'))} | {g.get('page','—')} |"
+            )
+
+    lines += [
+        "",
         "## 调整后",
         "",
     ]
@@ -257,17 +273,12 @@ def _to_markdown(p: dict[str, Any]) -> str:
             "",
         ]
 
-    lines += ["", "## 项目级补助", ""]
-    projects = f.get("grant_projects") or []
-    if not projects:
+    lines += ["", "", "## 待人工核验", ""]
+    if not pending:
         lines.append("无")
     else:
-        lines.append("| 项目 | 金额（万元） | 页码 |")
-        lines.append("| --- | ---: | --- |")
-        for g in projects:
-            lines.append(
-                f"| {g.get('name','')} | {_w(g.get('amount_yuan'))} | {g.get('page','—')} |"
-            )
+        for item in pending:
+            lines.append(f"- **{item_name(item)}**：{item_detail(item)}")
 
     lines += ["", "", "## 资本化依据", ""]
     policy = str(f.get("policy_text") or "").strip()
@@ -295,13 +306,6 @@ def _to_markdown(p: dict[str, Any]) -> str:
     else:
         for cite in cites:
             lines.append(f"- {cite}")
-
-    lines += ["", "", "## 待人工核验", ""]
-    if not pending:
-        lines.append("无")
-    else:
-        for item in pending:
-            lines.append(f"- **{item_name(item)}**：{item_detail(item)}")
 
     lines += ["", "", "## 盈利质量审查", ""]
     quality = (p.get("quality_review") or "").strip()
