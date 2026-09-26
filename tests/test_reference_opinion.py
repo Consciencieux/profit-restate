@@ -1,0 +1,91 @@
+"""Unit tests for deterministic reference opinion (no network / API key)."""
+
+from __future__ import annotations
+
+from profit_restate.reference_opinion import build_reference_opinion
+from profit_restate.restate import restate
+
+
+def _complete_restate() -> dict:
+    """Synthetic complete restatement (yuan)."""
+    return restate(
+        P=50_000_000.0,  # 5,000.0 万元
+        S_nr=8_000_000.0,  # 800.0 万元
+        C=2_000_000.0,  # 200.0 万元
+        A=500_000.0,  # 50.0 万元
+        E=18_000_000.0,
+        R=200_000_000.0,
+    ).to_dict()
+
+
+def test_ready_includes_key_numbers_and_disclaimer():
+    rest = _complete_restate()
+    out = build_reference_opinion(
+        code="688000",
+        year=2023,
+        name="示例科技",
+        totals={"P": rest["P"], "R": rest["R"], "E": rest["E"]},
+        footnote={},
+        checker={"blocked": False, "pending_human": []},
+        restate=rest,
+        pending_human=[],
+    )
+    assert out["status"] == "ready"
+    text = out["text"]
+    assert "示例科技（688000）2023年" in text
+    assert "5,000.0万元" in text  # P
+    assert "800.0万元" in text  # S_nr
+    assert "200.0万元" in text  # C
+    assert "50.0万元" in text  # A
+    # P* = 5000 - 800 - 200 + 50 = 4,050.0 万元
+    assert "4,050.0万元" in text
+    assert "不构成信用评级、信用分或授信决定" in text
+    assert "供审查人员与自身判断对照" in text
+    assert "暂不形成意见" not in text
+    assert "生成逻辑尚未实现" not in text
+
+
+def test_ready_mentions_pending_human():
+    rest = _complete_restate()
+    pending = [
+        {"name": "grant_projects", "detail": "missing list", "ok": False, "action": "pending_human"},
+        {"name": "A", "detail": "A missing", "ok": False, "action": "pending_human"},
+    ]
+    out = build_reference_opinion(
+        code="688000",
+        year=2023,
+        name="示例科技",
+        checker={"blocked": False},
+        restate=rest,
+        pending_human=pending,
+    )
+    assert out["status"] == "ready"
+    assert "待人工" in out["text"]
+    assert "grant_projects" in out["text"]
+    assert "共2项" in out["text"]
+
+
+def test_withheld_when_blocked():
+    rest = _complete_restate()
+    out = build_reference_opinion(
+        code="688000",
+        year=2023,
+        checker={"blocked": True, "pending_human": []},
+        restate=rest,
+        pending_human=[],
+    )
+    assert out["status"] == "withheld"
+    assert out["text"] == "核对未通过或数据未齐，暂不形成意见。"
+
+
+def test_withheld_when_restate_missing():
+    out = build_reference_opinion(
+        code="688000",
+        year=2023,
+        checker={"blocked": False},
+        restate=None,
+        pending_human=[],
+    )
+    assert out["status"] == "withheld"
+    assert "暂不形成意见" in out["text"]
+    assert "信用评级" not in out["text"]

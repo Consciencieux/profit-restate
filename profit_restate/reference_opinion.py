@@ -1,0 +1,133 @@
+"""Deterministic brief reference opinion from verified workpaper facts.
+
+No LLM. Not a credit rating / score / lending decision.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from profit_restate.paths import wan_round, yuan_to_wan
+
+_WITHHELD_TEXT = "核对未通过或数据未齐，暂不形成意见。"
+
+_DISCLAIMER = (
+    "本意见仅依据本页已列示、已核对的事实摘要，供审查人员与自身判断对照；"
+    "不构成信用评级、信用分或授信决定。"
+)
+
+
+def _wan(x: float | None) -> str:
+    if x is None:
+        return "—"
+    return f"{wan_round(yuan_to_wan(float(x))):,.1f}"
+
+
+def _pct(x: float | None) -> str:
+    if x is None:
+        return "—"
+    return f"{float(x) * 100:.1f}%"
+
+
+def _pending_list(pending_human: Any) -> list[dict[str, Any]]:
+    if not pending_human:
+        return []
+    out: list[dict[str, Any]] = []
+    for item in pending_human:
+        if isinstance(item, dict):
+            out.append(item)
+        else:
+            # CheckItem-like objects
+            name = getattr(item, "name", None) or str(item)
+            out.append({"name": name})
+    return out
+
+
+def build_reference_opinion(
+    *,
+    code: str,
+    year: int,
+    name: str | None = None,
+    totals: dict[str, Any] | None = None,
+    footnote: dict[str, Any] | None = None,
+    checker: dict[str, Any] | None = None,
+    restate: dict[str, Any] | None = None,
+    pending_human: list | None = None,
+) -> dict[str, str]:
+    """Build ``{"status": "ready"|"withheld", "text": "..."}`` from verified numbers.
+
+    Ready only when restatement dict is complete and checker is not blocked.
+    Otherwise return the fixed withheld sentence (innovation.md).
+    """
+    del totals, footnote  # reserved for future factual lines; numbers come from restate
+
+    checker = checker or {}
+    blocked = bool(checker.get("blocked"))
+    if pending_human is None:
+        pending_human = checker.get("pending_human") or []
+
+    if blocked or not isinstance(restate, dict) or restate.get("P_star") is None:
+        return {"status": "withheld", "text": _WITHHELD_TEXT}
+
+    issuer = (name or "").strip() or str(code)
+    label = f"{issuer}（{code}）{year}年"
+
+    p = restate.get("P")
+    s_nr = restate.get("S_nr")
+    c = restate.get("C")
+    a = restate.get("A")
+    p_star = restate.get("P_star")
+    d_s = restate.get("D_S")
+    d_s_r = restate.get("D_S_R")
+    kappa = restate.get("kappa")
+    rho_star = restate.get("rho_star")
+    layer = restate.get("layer_metric") or "D_S"
+    distorted = bool(restate.get("D_S_distorted"))
+
+    paras: list[str] = []
+    paras.append(
+        f"对{label}，在合计与附注相关字段已完成程序核对的前提下，"
+        f"按固定规则对已核实输入做两项调整，形成如下事实摘要。"
+    )
+    paras.append(
+        f"调整前利润总额为{_wan(p)}万元；"
+        f"扣除非经常性政府补助{_wan(s_nr)}万元、本期资本化研发{_wan(c)}万元，"
+        f"并加回摊销{_wan(a)}万元后，还原利润为{_wan(p_star)}万元。"
+    )
+
+    # Optional ratios — report numbers only, no judgment
+    if distorted or layer == "D_S_R":
+        grant_line = (
+            f"非经常补助相对利润总额的比重（D_S）为{_pct(d_s)}，"
+            f"因该口径失真，分层改用相对营业收入的比重（D_S^R）{_pct(d_s_r)}；"
+        )
+    else:
+        grant_line = (
+            f"非经常补助相对利润总额的比重（D_S）为{_pct(d_s)}，"
+            f"相对营业收入的比重（D_S^R）为{_pct(d_s_r)}；"
+        )
+    paras.append(
+        grant_line
+        + f"资本化占研发投入比重（κ）为{_pct(kappa)}；"
+        + f"研发投入强度（ρ*）为{_pct(rho_star)}。"
+    )
+
+    pending = _pending_list(pending_human)
+    if pending:
+        names = [str(i.get("name") or "").strip() for i in pending]
+        names = [n for n in names if n]
+        if names:
+            shown = "、".join(names[:5])
+            extra = f"等共{len(names)}项" if len(names) > 5 else f"共{len(names)}项"
+            paras.append(
+                f"结果说明中仍有待人工事项（{shown}，{extra}）；"
+                f"本意见仅供与人工判断对照，不替代对上述事项的核查。"
+            )
+        else:
+            paras.append(
+                f"结果说明中仍有待人工事项共{len(pending)}项；"
+                f"本意见仅供与人工判断对照，不替代对上述事项的核查。"
+            )
+
+    paras.append(_DISCLAIMER)
+    return {"status": "ready", "text": "\n\n".join(paras)}

@@ -164,7 +164,17 @@ SYSTEM = """你是科创年报附注抽取编排器。硬规则：
 4. 计入损益补助合计与非经常补助 S_nr 是两套口径：并列提交，禁止改数凑平。
 5. 没有项目级清单时 grant_projects 交空数组，notes 写明「附注未单列」。
 6. 完成后必须调用 submit_footnote_fields。
+7. 优先 locate_pages 定位，再用 find_rd_capitalization / find_non_recurring_grant / find_pl_grant_total 抽取；避免对募集资金等无关章节盲目 read_page。
+8. 一旦必填项 S_nr、C 及其页码已齐，立即调用 submit_footnote_fields；可选字段可为 null 或空，勿继续翻页。
 """
+
+# read_page 写入对话时的正文截断长度（避免上下文被长页淹没）
+_READ_PAGE_MSG_CHARS = 2000
+
+_FORCE_SUBMIT_TOOL_CHOICE = {
+    "type": "function",
+    "function": {"name": "submit_footnote_fields"},
+}
 
 
 def _dispatch(pages: list[dict], name: str, args: dict) -> Any:
@@ -183,6 +193,37 @@ def _dispatch(pages: list[dict], name: str, args: dict) -> Any:
     if name == "submit_footnote_fields":
         return {"ok": True, "submitted": args}
     return {"ok": False, "error": f"【程序】未知工具 {name}"}
+
+
+def _tool_result_for_messages(name: str, result: Any) -> str:
+    """Serialize tool result for the messages list; truncate long read_page text."""
+    if name == "read_page" and isinstance(result, dict) and result.get("ok"):
+        text = result.get("text") or ""
+        total = len(text) if isinstance(text, str) else 0
+        payload = dict(result)
+        if total > _READ_PAGE_MSG_CHARS:
+            payload["text"] = (
+                text[:_READ_PAGE_MSG_CHARS]
+                + f"\n…（已截断，全文共 {total} 字）"
+            )
+            payload["truncated"] = True
+            payload["chars_total"] = total
+        return json.dumps(payload, ensure_ascii=False)
+    return json.dumps(result, ensure_ascii=False)[:12000]
+
+
+def _update_partial(partial: dict, name: str, result: Any) -> None:
+    """Track amounts from find_* for optional safety (never auto-submit)."""
+    if not isinstance(result, dict) or not result.get("ok"):
+        return
+    if name == "find_non_recurring_grant" and result.get("S_nr_yuan") is not None:
+        partial["S_nr_yuan"] = result["S_nr_yuan"]
+        if result.get("page") is not None:
+            partial["S_nr_page"] = result["page"]
+    elif name == "find_rd_capitalization" and result.get("C_yuan") is not None:
+        partial["C_yuan"] = result["C_yuan"]
+        if result.get("page") is not None:
+            partial["C_page"] = result["page"]
 
 
 def _raise_api_error(response: httpx.Response) -> None:
@@ -236,7 +277,7 @@ def run_agent_loop(
     code: str,
     year: int,
     totals_prefill: dict,
-    max_steps: int = 16,
+    max_steps: int = 20,
 ) -> dict:
     """返回附注字段。主路径须已配置接口密钥；失败时抛错，不退回关键词抽取。"""
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
@@ -256,15 +297,24 @@ def run_agent_loop(
             "content": (
                 f"公司 {code} {year} 年报已分页。合计预填（只读）：\n"
                 f"{json.dumps(totals_prefill, ensure_ascii=False)}\n"
-                "请用工具抽取附注层字段并 submit_footnote_fields。"
+                "请优先 locate_pages，再调用 find_rd_capitalization / "
+                "find_non_recurring_grant / find_pl_grant_total 抽取；"
+                "必填 S_nr、C 及页码齐备后立即 submit_footnote_fields，"
+                "可选字段可空。勿对募集资金等无关章节盲目 read_page。"
             ),
         },
     ]
 
     submitted: dict | None = None
     ended_plain = False  # 无 tool_calls 的纯文本结束；不续问、不 nudge
+    partial: dict = {}  # find_* 已得金额；仅配合末步强制 submit，不静默代提
     with httpx.Client(timeout=120.0) as client:
-        for _ in range(max_steps):
+        for step in range(max_steps):
+            # 末步 API 强制 tool_choice=submit（非文本续问）
+            force_submit = step == max_steps - 1 and submitted is None
+            tool_choice: Any = (
+                _FORCE_SUBMIT_TOOL_CHOICE if force_submit else "auto"
+            )
             try:
                 r = client.post(
                     f"{base}/chat/completions",
@@ -276,7 +326,7 @@ def run_agent_loop(
                         "model": model,
                         "messages": messages,
                         "tools": TOOL_SPECS,
-                        "tool_choice": "auto",
+                        "tool_choice": tool_choice,
                     },
                 )
             except httpx.HTTPError as exc:
@@ -304,13 +354,14 @@ def run_agent_loop(
                 except json.JSONDecodeError:
                     args = {}
                 result = _dispatch(pages, fn, args)
+                _update_partial(partial, fn, result)
                 if fn == "submit_footnote_fields" and result.get("ok"):
                     submitted = result["submitted"]
                 messages.append(
                     {
                         "role": "tool",
                         "tool_call_id": tc["id"],
-                        "content": json.dumps(result, ensure_ascii=False)[:12000],
+                        "content": _tool_result_for_messages(fn, result),
                     }
                 )
             if submitted is not None:

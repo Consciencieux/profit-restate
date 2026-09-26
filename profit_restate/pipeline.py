@@ -10,6 +10,7 @@ from profit_restate.restate import restate
 from profit_restate.sources.fetch import fetch_annual_report
 from profit_restate.sources.pdf import extract_pages
 from profit_restate.sources.totals import read_totals
+from profit_restate.reference_opinion import build_reference_opinion
 from profit_restate.workpaper import export_workpaper
 
 
@@ -59,16 +60,17 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
             R=float(totals.R),
         )
 
-    if report.blocked or rest is None:
-        reference_opinion = {
-            "status": "withheld",
-            "text": "核对未通过或数据未齐，暂不形成意见。",
-        }
-    else:
-        reference_opinion = {
-            "status": "deferred",
-            "text": "暂不形成意见（本栏已预留；生成逻辑尚未实现）。",
-        }
+    checker_dict = report.to_dict()
+    reference_opinion = build_reference_opinion(
+        code=code,
+        year=year,
+        name=code,
+        totals=totals.to_dict(),
+        footnote=footnote,
+        checker=checker_dict,
+        restate=rest.to_dict() if rest else None,
+        pending_human=checker_dict.get("pending_human") or [],
+    )
 
     payload: dict[str, Any] = {
         "code": code,
@@ -77,7 +79,7 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
         "pdf": str(pdf),
         "totals": totals.to_dict(),
         "footnote": footnote,
-        "checker": report.to_dict(),
+        "checker": checker_dict,
         "restate": rest.to_dict() if rest else None,
         "citations": footnote.get("citations") or [],
         "reference_opinion": reference_opinion,

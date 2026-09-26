@@ -1,0 +1,207 @@
+"""Unit tests for agent loop (mocked httpx; no live API)."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from profit_restate.agent import loop as agent_loop
+from profit_restate.agent.loop import (
+    _FORCE_SUBMIT_TOOL_CHOICE,
+    _tool_result_for_messages,
+    run_agent_loop,
+)
+
+
+def _ok_response(message: dict) -> MagicMock:
+    r = MagicMock()
+    r.status_code = 200
+    r.is_error = False
+    r.json.return_value = {"choices": [{"message": message}]}
+    return r
+
+
+def _tool_call(name: str, args: dict, call_id: str = "call_1") -> dict:
+    return {
+        "id": call_id,
+        "type": "function",
+        "function": {
+            "name": name,
+            "arguments": json.dumps(args, ensure_ascii=False),
+        },
+    }
+
+
+def _assistant_tools(*tool_calls: dict) -> dict:
+    return {"role": "assistant", "content": None, "tool_calls": list(tool_calls)}
+
+
+SUBMIT_ARGS = {
+    "S_nr_yuan": 1_000_000.0,
+    "S_nr_page": 10,
+    "C_yuan": 200_000.0,
+    "C_page": 20,
+}
+
+
+@pytest.fixture
+def api_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.test/v1")
+    monkeypatch.setenv("MODEL", "deepseek-flash")
+
+
+def _mock_client_with_posts(responses: list[MagicMock]) -> MagicMock:
+    client = MagicMock()
+    client.__enter__.return_value = client
+    client.__exit__.return_value = None
+    client.post.side_effect = responses
+    return client
+
+
+def test_find_then_submit_succeeds(api_env: None) -> None:
+    pages: list[dict] = []
+    responses = [
+        _ok_response(
+            _assistant_tools(
+                _tool_call("find_non_recurring_grant", {}, "c1"),
+            )
+        ),
+        _ok_response(
+            _assistant_tools(
+                _tool_call("find_rd_capitalization", {}, "c2"),
+            )
+        ),
+        _ok_response(
+            _assistant_tools(
+                _tool_call("submit_footnote_fields", SUBMIT_ARGS, "c3"),
+            )
+        ),
+    ]
+    client = _mock_client_with_posts(responses)
+    with patch.object(agent_loop.httpx, "Client", return_value=client):
+        out = run_agent_loop(
+            pages,
+            code="688000",
+            year=2023,
+            totals_prefill={"P": 1.0, "R": 2.0, "E": 3.0},
+            max_steps=8,
+        )
+    assert out["S_nr_yuan"] == SUBMIT_ARGS["S_nr_yuan"]
+    assert out["C_yuan"] == SUBMIT_ARGS["C_yuan"]
+    assert client.post.call_count == 3
+    # Early steps use auto; never forced before last unused step
+    for call in client.post.call_args_list:
+        assert call.kwargs["json"]["tool_choice"] == "auto"
+
+
+def test_last_step_forces_submit_tool_choice(api_env: None) -> None:
+    pages = [{"page": 1, "text": "x" * 50}]
+    read_msg = _assistant_tools(_tool_call("read_page", {"page": 1}, "r1"))
+    # With max_steps=3: two read_page then forced submit on step 2
+    responses = [
+        _ok_response({**read_msg, "tool_calls": [_tool_call("read_page", {"page": 1}, "r0")]}),
+        _ok_response({**read_msg, "tool_calls": [_tool_call("read_page", {"page": 1}, "r1")]}),
+        _ok_response(
+            _assistant_tools(
+                _tool_call("submit_footnote_fields", SUBMIT_ARGS, "s1"),
+            )
+        ),
+    ]
+    client = _mock_client_with_posts(responses)
+
+    # Stub read_page so dispatch does not need a full PDF page map
+    def fake_dispatch(pages_arg: list, name: str, args: dict) -> Any:
+        if name == "read_page":
+            return {"ok": True, "page": args["page"], "text": "募集资金" * 100, "chars": 400}
+        if name == "submit_footnote_fields":
+            return {"ok": True, "submitted": args}
+        return {"ok": False, "error": "unexpected"}
+
+    with (
+        patch.object(agent_loop.httpx, "Client", return_value=client),
+        patch.object(agent_loop, "_dispatch", side_effect=fake_dispatch),
+    ):
+        out = run_agent_loop(
+            pages,
+            code="688696",
+            year=2023,
+            totals_prefill={"P": 1.0},
+            max_steps=3,
+        )
+
+    assert out["S_nr_yuan"] == SUBMIT_ARGS["S_nr_yuan"]
+    assert client.post.call_count == 3
+    bodies = [c.kwargs["json"] for c in client.post.call_args_list]
+    assert bodies[0]["tool_choice"] == "auto"
+    assert bodies[1]["tool_choice"] == "auto"
+    assert bodies[2]["tool_choice"] == _FORCE_SUBMIT_TOOL_CHOICE
+    assert bodies[2]["tool_choice"]["function"]["name"] == "submit_footnote_fields"
+
+
+def test_never_adds_submit_nudge_user_message(api_env: None) -> None:
+    """No user-role 续问 / 请调用 submit text nudge (API force only)."""
+    responses = [
+        _ok_response(
+            _assistant_tools(_tool_call("read_page", {"page": 1}, "r0")),
+        ),
+        _ok_response(
+            _assistant_tools(
+                _tool_call("submit_footnote_fields", SUBMIT_ARGS, "s1"),
+            )
+        ),
+    ]
+    client = _mock_client_with_posts(responses)
+
+    def fake_dispatch(pages_arg: list, name: str, args: dict) -> Any:
+        if name == "read_page":
+            return {"ok": True, "page": 1, "text": "short", "chars": 5}
+        if name == "submit_footnote_fields":
+            return {"ok": True, "submitted": args}
+        return {"ok": False}
+
+    captured_message_lists: list[list[dict]] = []
+    resp_iter = iter(responses)
+
+    def post_with_capture(*args: Any, **kwargs: Any) -> MagicMock:
+        body = kwargs["json"]
+        captured_message_lists.append([dict(m) for m in body["messages"]])
+        return next(resp_iter)
+
+    client.post.side_effect = post_with_capture
+
+    with (
+        patch.object(agent_loop.httpx, "Client", return_value=client),
+        patch.object(agent_loop, "_dispatch", side_effect=fake_dispatch),
+    ):
+        run_agent_loop(
+            [],
+            code="688000",
+            year=2023,
+            totals_prefill={},
+            max_steps=2,
+        )
+
+    forbidden = ("请调用 submit", "续问")
+    for msgs in captured_message_lists:
+        for m in msgs:
+            if m.get("role") != "user":
+                continue
+            content = m.get("content") or ""
+            for bad in forbidden:
+                assert bad not in content, f"found nudge {bad!r} in {content!r}"
+
+
+def test_read_page_result_truncated_in_messages() -> None:
+    long_text = "甲" * 3500
+    raw = {"ok": True, "page": 103, "text": long_text, "chars": 3500}
+    serialized = _tool_result_for_messages("read_page", raw)
+    payload = json.loads(serialized)
+    assert payload["truncated"] is True
+    assert payload["chars_total"] == 3500
+    assert len(payload["text"]) < 3500
+    assert "已截断" in payload["text"]
+    assert "3500" in payload["text"]

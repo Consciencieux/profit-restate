@@ -134,19 +134,18 @@ def _to_markdown(p: dict[str, Any]) -> str:
 
     lines += ["", "## 简要参考意见", ""]
     opinion = p.get("reference_opinion")
+    _withheld = "核对未通过或数据未齐，暂不形成意见。"
     if isinstance(opinion, dict):
-        status = opinion.get("status") or "deferred"
+        status = opinion.get("status") or "withheld"
         body = (opinion.get("text") or "").strip()
         if status == "ready" and body:
             lines.append(body)
-        elif status == "withheld":
-            lines.append(body or "核对未通过或数据未齐，暂不形成意见。")
         else:
-            lines.append(body or "暂不形成意见（本栏已预留；生成逻辑尚未实现）。")
+            lines.append(body or _withheld)
     elif isinstance(opinion, str) and opinion.strip():
         lines.append(opinion.strip())
     else:
-        lines.append("暂不形成意见（本栏已预留；生成逻辑尚未实现）。")
+        lines.append(_withheld)
 
     lines.append("")
     return "\n".join(lines)

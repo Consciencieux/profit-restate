@@ -9,6 +9,7 @@
 
 ### 新增
 
+- 简要参考意见：`profit_restate/reference_opinion.py` 仅依据已核对数字确定性生成；核对未通过时 withheld；接入 `pipeline.py`，底稿去掉「生成逻辑尚未实现」占位
 - 本地 Gradio 网页入口：`profit_restate/web.py`（可选依赖 `[web]`，脚本 `profit-restate-web`）
 - 可运行原型：`profit_restate`（合计直读、附注工具、核对闸门、固定步骤调整、一页底稿、CLI）
 - 用 **uv** + Python 3.12 管理依赖（`pyproject.toml` / `uv.lock`）
@@ -23,6 +24,8 @@
 
 ### 修复
 
+- 附注智能体循环：系统/首轮提示优先 locate+find_*、齐备即 submit；read_page 工具结果截断写入对话；末步以 API `tool_choice` 强制 `submit_footnote_fields`（非文本续问）；默认 max_steps=20；耗尽仍未 submit 仍报【模型】
+- 巨潮年报发现：`hisAnnouncement/query` 的 `stock` 改为 `{代码},{orgId}`；经 topSearch / 股票列表解析 orgId 与市场；新三板等巨潮不可检索代码给出明确中文提示并可手动放入 `data/cache/`
 - Gradio 本地页「connection to the server was lost」：`do_run`/`do_show` 全面捕获异常；`launch(server_name="127.0.0.1", show_error=True)`；显式 `demo.queue(default_concurrency_limit=1)`；UI 提示首次下载可能较久
 - `restate is None` 时底稿仍可导出（「无法还原 / 待人工」），不再抛异常
 - 附注标签支持 PDF 换行拆字；金额从标签后原文窗口提取
@@ -34,5 +37,5 @@
 - 文档与错误提示对齐：附注抽取须配置密钥；无密钥/失败不退回关键词取数；确定性抽取函数已删除
 - 合计来源标明 `eastmoney_tabular`（表格化披露直读，非 XBRL 实例）
 - `sources/xbrl.py` 重命名为 `sources/totals.py`（名实相符：东财 + 年报正文读合计，非标准 XBRL）；同步 import 与文档
-- `tests/` 仅保留占位 README（金标准待补），不假装有测试
+- `tests/` 增加 `test_reference_opinion.py`（确定性意见模板）；金标准年报片段仍待补
 - PDF 抽取改用 `pymupdf` 正式 API
