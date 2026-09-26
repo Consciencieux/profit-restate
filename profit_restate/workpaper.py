@@ -219,14 +219,12 @@ def _to_markdown(p: dict[str, Any]) -> str:
             f"| $\\kappa$ | {_pct(r.get('kappa'))} | {meaning['kappa']} |",
             f"| $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} | {meaning['rho_star']} |",
             "",
-            "> 表中高低采用本工具自定参考区间。",
-            "",
         ]
         table_syn = (p.get("synthesis") or "").strip()
         if table_syn:
-            lines += ["## 综合判断", "", table_syn, ""]
+            lines += ["### 综合判断", "", table_syn, ""]
         else:
-            lines += ["## 综合判断", "", "已还原指标，但综合判断未生成。", ""]
+            lines += ["### 综合判断", "", "已还原指标，但综合判断未生成。", ""]
     else:
         lines += [
             "**无法还原（输入不全）** — 核对器已拦截或缺 $S_{\\mathrm{nr}}$ / $C$ 等必要字段；见「待人工」。",
