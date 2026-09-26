@@ -32,7 +32,7 @@ uv run profit-restate-web
 - Windows（双击）：在文件管理器中双击 `start-web.bat`。
 - Windows（终端）：在仓库根目录运行 `start-web.bat`。
 
-底稿在 `out/`，年报缓存在 `data/cache/`（均不入库）。
+网页可「开始分析」「查看已有结果」，并下载 / 列出 / 删除 `out/` 下的结果文件。结果会保存为 `out/代码_年份_workpaper.md`（及同名 `.json`）；年报缓存在 `data/cache/`（均不入库）。「查看已有结果」与文件管理不跟长时间分析挤同一队列，避免界面卡在等待页。
 
 ## 读哪里
 

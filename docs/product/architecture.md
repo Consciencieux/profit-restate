@@ -23,7 +23,7 @@ profit-restate/
 │   ├── __init__.py           # 包版本
 │   ├── __main__.py           # python -m profit_restate → cli
 │   ├── cli.py                # 命令行：run / show
-│   ├── web.py                # 本地 Gradio 网页：运行 / 查看已有底稿
+│   ├── web.py                # 本地 Gradio 网页：开始分析 / 查看与管理已有结果
 │   ├── pipeline.py           # 单公司单年份端到端编排
 │   ├── paths.py              # ROOT / data / cache / out 路径
 │   ├── checker.py            # 程序核对（缺数、两套补助差异等）
