@@ -241,6 +241,14 @@ def _update_partial(partial: dict, name: str, result: Any) -> None:
             partial["pl_grant_page"] = result["page"]
 
 
+_C_ROW_LABELS = frozenset({"资本化研发投入", "资本化研发支出"})
+
+
+def _c_from_investment_row(found_c: dict[str, Any]) -> bool:
+    label = str(found_c.get("C_label") or found_c.get("label") or "").strip()
+    return label in _C_ROW_LABELS
+
+
 def reconcile_submit(submitted: dict, tool_log: list[dict[str, Any]]) -> list[str]:
     """Compare submit fields with tool results from this run. Empty means no conflict."""
     last: dict[str, dict[str, Any]] = {}
@@ -279,7 +287,11 @@ def reconcile_submit(submitted: dict, tool_log: list[dict[str, Any]]) -> list[st
     found_c = last.get("find_rd_capitalization")
     if found_c and submitted.get("C_yuan") is not None and found_c.get("C_yuan") is not None:
         if _off(submitted.get("C_yuan"), found_c.get("C_yuan")):
-            mismatches.append("提交的本期资本化金额与 find_rd_capitalization 结果不一致")
+            submitted_zero = abs(float(submitted.get("C_yuan"))) <= 1.0
+            if submitted_zero and not _c_from_investment_row(found_c):
+                pass
+            else:
+                mismatches.append("提交的本期资本化金额与 find_rd_capitalization 结果不一致")
     found_pl = last.get("find_pl_grant_total")
     if found_pl and submitted.get("pl_grant_total_yuan") is not None and found_pl.get("pl_grant_total_yuan") is not None:
         if _off(submitted.get("pl_grant_total_yuan"), found_pl.get("pl_grant_total_yuan")):

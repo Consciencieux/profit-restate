@@ -94,16 +94,17 @@ def find_rd_capitalization(pages: list[dict], hint_pages: list[int] | None = Non
             _page_has_label(text, "资本化研发投入")
             or _page_has_label(text, "资本化研发支出")
             or "研发投入资本化的比重" in text
-            or _page_has_label(text, "资本化")
         ):
             continue
         c = None
+        c_label = None
         e = None
         kappa_line = None
         for label in ("资本化研发投入", "资本化研发支出"):
             hit = extract_amount_near(pages, page, label, min_abs=0, text=text)
             if hit.get("ok"):
                 c = hit["amount_yuan"]
+                c_label = label
                 break
         for label in ("费用化研发投入", "费用化研发支出"):
             hit = extract_amount_near(pages, page, label, min_abs=0, text=text)
@@ -119,6 +120,7 @@ def find_rd_capitalization(pages: list[dict], hint_pages: list[int] | None = Non
                 "ok": True,
                 "page": page,
                 "C_yuan": c,
+                "C_label": c_label,
                 "E_yuan": e,
                 "kappa_line": kappa_line,
             }

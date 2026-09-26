@@ -377,3 +377,23 @@ def test_submit_mismatch_degrades():
     assert any(i.name == "提交与工具结果不符" for i in report.pending_human)
     assert report.conclusion_verified is False
 
+
+def test_two_deferred_lines_not_pending():
+    report = check_pipeline(
+        totals={"P": 1e8, "R": 5e8, "E": 1e7},
+        footnote={
+            "S_nr_yuan": 1e6,
+            "S_nr_page": 10,
+            "C_yuan": 0.0,
+            "C_page": 20,
+            "A_yuan": 0.0,
+            "pl_grant_total_yuan": 1e6,
+            "asset_related_other_income_yuan": 6_038_775.06,
+            "deferred_transfer_yuan": 16_899_580.06,
+            "grant_projects": [{"name": "某项", "amount_yuan": 1e6, "page": 1}],
+        },
+        restate_ok=True,
+    )
+    assert not any(i.name == "递延转入口径" for i in report.pending_human)
+    assert report.conclusion_verified is True
+

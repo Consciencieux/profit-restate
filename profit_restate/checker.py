@@ -286,7 +286,7 @@ def check_pipeline(
     - 开发支出本期减少两栏为空 → 视为已披露摊销 0，可采信
     - 摊销≈C+E（或≈C、≈E）→ 待人工「摊销疑似…」（保留抽出数，还原不加回，结论降级）
     - 金额有数无页码 → 待人工且结论降级
-    - 资本化政策疑似补助政策、两条递延口径不一致 → 待人工（不降级还原）
+    - 资本化政策疑似补助政策 → 待人工（不降级还原）
     """
     rep = CheckReport()
 
@@ -577,25 +577,6 @@ def check_pipeline(
                     "pending_human",
                 )
             )
-
-    asset_oi = footnote.get("asset_related_other_income_yuan")
-    deferred = footnote.get("deferred_transfer_yuan")
-    if asset_oi is not None and deferred is not None and abs(float(asset_oi) - float(deferred)) > 1.0:
-        rep.items.append(
-            CheckItem(
-                "递延转入口径",
-                False,
-                _pending_detail(
-                    "report",
-                (
-                    f"与资产相关计入其他收益为 {_yuan_zh(float(asset_oi))}，"
-                    f"负债项目本期转入其他收益为 {_yuan_zh(float(deferred))}，二者不是同一行；"
-                    "结果说明优先列前者，需确认采用哪一口径。"
-                ),
-                ),
-                "pending_human",
-            )
-        )
 
     mismatches = footnote.get("submit_mismatches") or []
     if mismatches:

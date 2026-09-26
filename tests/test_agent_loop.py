@@ -229,3 +229,32 @@ def test_reconcile_submit_flags_amount_and_unseen_page():
 def test_reconcile_submit_quiet_when_tools_missed():
     submitted = {"S_nr_yuan": 1.0, "S_nr_page": 10, "C_yuan": 0.0, "C_page": 20}
     assert reconcile_submit(submitted, []) == []
+
+
+def test_reconcile_zero_c_ignores_non_investment_row():
+    submitted = {"S_nr_yuan": 1.0, "S_nr_page": 10, "C_yuan": 0.0, "C_page": 20}
+    log = [
+        {
+            "name": "find_rd_capitalization",
+            "result": {"ok": True, "C_yuan": 40_000_000.0, "page": 90, "C_label": "资本化"},
+        }
+    ]
+    hits = reconcile_submit(submitted, log)
+    assert not any("资本化金额" in x for x in hits)
+
+
+def test_reconcile_zero_c_flags_investment_row():
+    submitted = {"S_nr_yuan": 1.0, "S_nr_page": 10, "C_yuan": 0.0, "C_page": 20}
+    log = [
+        {
+            "name": "find_rd_capitalization",
+            "result": {
+                "ok": True,
+                "C_yuan": 1_899_700_374.25,
+                "page": 58,
+                "C_label": "资本化研发投入",
+            },
+        }
+    ]
+    hits = reconcile_submit(submitted, log)
+    assert any("资本化金额" in x for x in hits)
