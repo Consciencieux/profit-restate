@@ -13,7 +13,7 @@
 | **`docs/product/`** | 审查员视角、评委、答辩 | 主张、结果说明怎么读、案例验收数字 | 实现代码结构 |
 | **`docs/engineering/`** | 开发者 | 模块边界、数据源、核对器、测试、仓库布局 | 赛题创新叙事（→ 方案书） |
 
-方案书仓 [Gitee gonghang-cup](https://gitee.com/Hackintosh_HD/gonghang-cup)（[GitHub](https://github.com/Consciencieux/gonghang-cup)）仍是作品主张与写作用设计的依据（`main.tex`、`docs/innovation.md`、`docs/design.md`）。本仓 `docs/engineering/` 写预期架构与路线图，不整份搬方案书。
+方案书仓 [Gitee gonghang-cup](https://gitee.com/Hackintosh_HD/gonghang-cup)（[GitHub](https://github.com/Consciencieux/gonghang-cup)）仍是作品主张与写作用设计的依据（`main.tex`、`docs/innovation.md`、`docs/design.md`）。本仓 `docs/engineering/` 写预期架构、仓库布局与路线图，不整份搬方案书。
 
 ## 本目录结构
 
@@ -23,10 +23,10 @@ docs/
   product/
     README.md               # 产品文档入口
     overview.md             # 仓库简介（主张、结果说明怎么读）
-    architecture.md         # 一句话指针 → engineering 仓库布局
   engineering/
     README.md               # 工程文档入口
-    architecture.md         # 预期架构、模块、仓库布局、代码须保证的约定
+    architecture.md         # 预期架构：模块、数据流、代码须保证的约定
+    layout.md               # 仓库布局（目录职责 + 布局树）
     roadmap.md              # 路线图：待办（已完成见 CHANGELOG）
 ```
 

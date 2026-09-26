@@ -4,13 +4,13 @@
 
 ## 运行入口
 
-三条入口共用 `pipeline.run`：
+真正调用 `pipeline.run` 的本地入口有两个：命令行与网页。启动脚本只负责拉起网页，不直接进编排。
 
 | 入口 | 说明 |
 | --- | --- |
 | 命令行 | `profit-restate`（`cli.py`）；亦可 `python -m profit_restate` |
 | 本地网页 | `profit-restate-web`（`profit_restate/web/`） |
-| 启动脚本 | `start-web.sh` / `start-web.bat` |
+| 启动脚本 | `start-web.sh` / `start-web.bat`：安装依赖并启动上述网页，不单独走流水线 |
 
 安装、密钥与具体命令见根目录 [README.md](../../README.md)；贡献流程见 [CONTRIBUTING.md](../../CONTRIBUTING.md)。
 
@@ -19,7 +19,7 @@
 一条处理过程，两个本地入口（命令行 `cli.py`、网页 `web/`），共享同一套编排：
 
 1. 取得年报并按页取出文字；写入巨潮证券简称（无则用证券代码）
-2. 程序读取利润、营业收入、费用化研发等合计（不经大模型改写）
+2. 程序读取合计（不经大模型改写）：利润与营业收入优先东财利润表接口，取不到再解析年报；费用化研发始终从年报正文读取
 3. 智能体只处理附注：调用工具定位章节、抽取明细、带回页码；`submit` 金额与页码须与本次工具返回对账
 4. 程序核对：加总、来源、页码、摊销采信；失败则不得写成「已核对通过」
 5. 按固定规则做两项调整（补助扣除、资本化改回费用及摊销）；摊销未采信则还原不加回
@@ -48,7 +48,7 @@ flowchart TB
 | --- | --- | --- |
 | 入口 | `cli.py`、`web/` | 调用同一编排；网页：`results.py` 结果文件、`summary.py` 摘要、`app.py` Gradio |
 | 编排 | `pipeline.py` | 按证券代码与年份串起各步；附注只走智能体；串联核对、还原与综合判断 |
-| 数据源 | `sources/fetch.py`、`pdf.py`、`totals.py` | 巨潮年报与证券简称、分页文字、合计读取；合计优先东财利润表接口（非标准 XBRL），取不到再解析年报正文；来源须写入结果说明 |
+| 数据源 | `sources/fetch.py`、`pdf.py`、`totals.py` | 巨潮年报与证券简称、分页文字、合计读取；利润与营业收入优先东财利润表接口（非标准 XBRL），取不到再解析年报；费用化研发始终从年报正文读取；来源须写入结果说明 |
 | 智能体 | `agent/loop.py` | 选用工具提交附注字段；页码只允许来自工具返回值；`submit` 与工具返回对账；不得改已读入的合计 |
 | 工具 | `tools/locate.py`、`table.py` | 找页、就近取金额、回显原文 |
 | 核对 | `checker.py` | 缺数、明细与合计、两套补助是否一致、页码、摊销采信等；待核验区分「年报口径」与「抽取未完成」；无项目级补助清单不进待核验；失败则停止「可通过」结论 |
@@ -64,58 +64,4 @@ flowchart TB
 - **摊销采信**：由 `decide_amortization` 判定。抽出数保留展示；未采信时计入还原的摊销为 0（不加回）。开发支出本期减少两栏为空可按已披露 0 采信。禁止用假数凑成 ready。
 - **submit 对账**：`reconcile_submit` 比对提交金额、页码与本次 `find_*` / 工具返回；不一致则写入待人工并结论降级，不得改数凑平。
 
-## 仓库布局
-
-本页是各目录用途的开发者地图（目录职责 + 布局树）。产品主张与结果说明读法见 [product/overview.md](../product/overview.md)。
-
-```
-profit-restate/
-├── README.md                 # 定位 + 快速开始
-├── AGENTS.md                 # Agent 短约定与硬禁止
-├── CONTRIBUTING.md           # 环境、测试、提交约定
-├── CHANGELOG.md              # 版本变更
-├── start-web.sh              # macOS / Linux 一键同步网页依赖并启动
-├── start-web.bat             # Windows 一键同步网页依赖并启动
-├── pyproject.toml            # 包名 profit-restate、入口 CLI / 网页（optional web）
-├── uv.lock                   # uv 依赖锁定
-├── .env.example              # 必填 API 密钥模板（复制为 .env，勿提交）
-├── .gitignore                # 忽略 .venv、.env、data/cache、out 等
-│
-├── profit_restate/           # 主包
-│   ├── __init__.py           # 包版本
-│   ├── __main__.py           # python -m profit_restate → cli
-│   ├── cli.py                # 命令行：run / show
-│   ├── web/                  # 本地 Gradio 网页
-│   │   ├── results.py        # out/ 配对、列表、删除、输入校验
-│   │   ├── summary.py        # 结果摘要短文（待人工核验；不展示 D_S/κ/ρ）
-│   │   └── app.py            # Gradio 布局与事件
-│   ├── pipeline.py           # 单公司单年份端到端编排
-│   ├── paths.py              # ROOT / data / cache / out 路径
-│   ├── checker.py            # 程序核对（缺数、两套补助差异、摊销采信等）
-│   ├── restate.py            # 固定利润调整计算（不经大模型）
-│   ├── workpaper.py          # 写出一页结果说明（.md + .json；章节顺序见上文「导出」）
-│   ├── sources/              # 数据源适配
-│   │   ├── fetch.py          # 巨潮年报下载、证券简称与本地缓存
-│   │   ├── pdf.py            # 按页抽取年报文字
-│   │   └── totals.py         # 读取利润/收入/费用化研发合计（东财表格 + 年报正文）
-│   ├── tools/                # 供智能体调用的工具
-│   │   ├── locate.py         # 按关键词定位附注页码
-│   │   └── table.py          # 按页读回文字并就近取金额
-│   └── agent/
-│       ├── loop.py           # 附注智能体主路径（须密钥；含 submit 与工具返回对账）
-│       └── synthesis.py      # 表下综合判断、文末盈利质量审查（模型生成，数字对不上则回退模板）
-│
-├── docs/
-│   ├── README.md             # 文档地图
-│   ├── product/              # 产品文档（主张、结果说明读法）
-│   └── engineering/          # 工程文档（本页、路线图）
-│
-├── tests/                    # 单元测试（见 tests/README.md）；金标准年报片段仍待补
-│
-├── data/                     # 运行期数据（目录可存在；内容多不入库）
-│   └── cache/                # 年报 PDF、.pages.json 等缓存 —— 不入库
-│
-└── out/                      # 结果说明输出 <CODE>_<YEAR>_workpaper.{md,json} —— 不入库
-```
-
-`.venv/`、`.pytest_cache/`、`__pycache__/`、真实 `.env` 为本地环境或缓存，故不列入上方树。`data/cache/`、`out/` 由程序写入，已在 `.gitignore` 中排除。缓存与输出路径约定见上；安装与密钥见根 README。
+仓库目录用途与布局树见 [layout.md](layout.md)。

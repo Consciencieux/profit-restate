@@ -6,7 +6,8 @@
 
 | 文档 | 说明 |
 | --- | --- |
-| [architecture.md](architecture.md) | 预期架构：模块、数据流、仓库布局、代码必须保证的约定 |
+| [architecture.md](architecture.md) | 预期架构：模块、数据流、代码必须保证的约定 |
+| [layout.md](layout.md) | 仓库布局：目录职责与布局树 |
 | [roadmap.md](roadmap.md) | 路线图：尚未完成的工作（已完成见 CHANGELOG） |
 
 产品怎么用、主张摘要见 [`../product/`](../product/README.md)。

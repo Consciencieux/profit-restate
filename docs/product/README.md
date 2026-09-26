@@ -7,7 +7,6 @@
 | 文档 | 说明 |
 | --- | --- |
 | [overview.md](overview.md) | **仓库简介**：主要步骤、结果说明怎么读 |
-| [architecture.md](architecture.md) | 指针 → [工程 · 仓库布局](../engineering/architecture.md#仓库布局) |
 | （本文） | 产品文档入口 |
 | `workpaper.md` | 需要时再补：结果说明字段与待人工核验语义 |
 | `cases.md` | 正式演示样本选定后再补：用例与金标准对照 |
@@ -20,7 +19,7 @@
 
 ## 不放这里
 
-- 模块划分、工具 API、核对器实现、仓库布局 → [工程文档](../engineering/README.md)
+- 模块划分、工具 API、核对器实现 → [工程架构](../engineering/architecture.md)；仓库布局 → [layout.md](../engineering/layout.md)
 - 提 PR / 分支约定 → [CONTRIBUTING.md](../../CONTRIBUTING.md)
 - Agent 硬禁止 → [AGENTS.md](../../AGENTS.md)
 
