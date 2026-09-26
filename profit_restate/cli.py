@@ -6,6 +6,11 @@ import argparse
 import json
 import sys
 
+from profit_restate.checker import (
+    blocked_from_checker_dict,
+    item_name,
+    pending_from_checker_dict,
+)
 from profit_restate.paths import OUT
 from profit_restate.pipeline import run
 
@@ -31,17 +36,18 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:  # noqa: BLE001 — surface a concise Chinese CLI error
             print(str(exc), file=sys.stderr)
             return 1
+        checker = payload["checker"]
         print(json.dumps({
-            "code": payload["code"],
-            "year": payload["year"],
-            "workpaper_md": payload["workpaper_md"],
-            "blocked": payload["checker"]["blocked"],
-            "pending_human": [i["name"] for i in payload["checker"]["pending_human"]],
-            "P_star_yuan": (payload.get("restate") or {}).get("P_star"),
+            "证券代码": payload["code"],
+            "年份": payload["year"],
+            "结果说明文件": payload["workpaper_md"],
+            "是否阻断": blocked_from_checker_dict(checker),
+            "待人工项": [item_name(i) for i in pending_from_checker_dict(checker)],
+            "还原利润_元": (payload.get("restate") or {}).get("P_star"),
             "D_S": (payload.get("restate") or {}).get("D_S"),
             "D_S_R": (payload.get("restate") or {}).get("D_S_R"),
         }, ensure_ascii=False, indent=2))
-        return 1 if payload["checker"]["blocked"] else 0
+        return 1 if blocked_from_checker_dict(checker) else 0
 
     if args.cmd == "show":
         path = OUT / f"{args.code}_{args.year}_workpaper.md"

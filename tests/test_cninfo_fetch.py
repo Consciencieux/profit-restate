@@ -25,6 +25,13 @@ def test_column_plate_sz():
     assert _column_plate_for("000001", "") == ("szse", "sz")
     assert _column_plate_for("300750", "") == ("szse", "sz")
 
+def test_column_plate_sz_not_misled_by_shj():
+    """cninfo type shj must not send ChiNext (300xxx) to SSE."""
+    assert _column_plate_for("300328", "shj") == ("szse", "sz")
+    assert _column_plate_for("000001", "shj") == ("szse", "sz")
+
+
+
 
 def test_column_plate_bj():
     assert _column_plate_for("920000", "bj") == ("bj", "bj")

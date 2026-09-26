@@ -75,13 +75,24 @@ def _cninfo_headers() -> dict[str, str]:
 
 
 def _column_plate_for(code: str, type_hint: str = "") -> tuple[str, str]:
-    """Map cninfo search type / code prefix to hisAnnouncement column & plate."""
-    t = (type_hint or "").lower()
-    if "bj" in t or code.startswith(("43", "82", "83", "87", "88", "92")):
+    """Map code prefix (preferred) / cninfo type to hisAnnouncement column & plate.
+
+    cninfo topSearch often returns type ``shj`` for both SSE and SZSE issuers;
+    do not treat the substring ``sh`` inside ``shj`` as Shanghai.
+    """
+    if code.startswith(("43", "82", "83", "87", "88", "92")):
         return "bj", "bj"
-    if "sh" in t or code.startswith(("688", "60", "90")):
+    if code.startswith(("688", "689", "60", "90")):
         return "sse", "sh"
     if code.startswith(("000", "001", "002", "003", "300", "301")):
+        return "szse", "sz"
+
+    t = (type_hint or "").lower()
+    if "bj" in t:
+        return "bj", "bj"
+    if t in {"sh", "sse", "sha"} or t.startswith("sse"):
+        return "sse", "sh"
+    if t in {"sz", "szse"} or t.startswith("sz"):
         return "szse", "sz"
     return "szse", "sz"
 

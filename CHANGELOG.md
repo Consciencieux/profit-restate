@@ -7,6 +7,9 @@
 
 ## [Unreleased]
 
+### 文档
+- 完善 `tests/README.md`：标明单元测试≠演示样本，避免把测试里的公司名误当成选定案例
+
 ### 新增
 
 - 简要参考意见：`profit_restate/reference_opinion.py` 仅依据已核对数字确定性生成；核对未通过时 withheld；接入 `pipeline.py`，底稿去掉「生成逻辑尚未实现」占位
@@ -23,6 +26,8 @@
 - 删除未使用的 `paths.RAW` / `data/raw/` 及 `.gitignore` 对应项
 
 ### 修复
+- 待人工事项改为中文说明（如项目级补助清单），不再出现 grant_projects 等英文条目
+- 修复：巨潮类型 `shj` 误判为上交所，导致创业板等深市代码查不到年报（改为证券代码前缀优先）
 
 - 附注智能体循环：系统/首轮提示优先 locate+find_*、齐备即 submit；read_page 工具结果截断写入对话；末步以 API `tool_choice` 强制 `submit_footnote_fields`（非文本续问）；默认 max_steps=20；耗尽仍未 submit 仍报【模型】
 - 巨潮年报发现：`hisAnnouncement/query` 的 `stock` 改为 `{代码},{orgId}`；经 topSearch / 股票列表解析 orgId 与市场；新三板等巨潮不可检索代码给出明确中文提示并可手动放入 `data/cache/`
@@ -33,6 +38,7 @@
 
 ### 变更
 
+- 结果 JSON / 命令行摘要中的 `pending_human` 改为「待人工」等中文键名；读旧文件仍兼容
 - 报错按类别前缀：【配置】【模型】【数据源】【程序】【网络】
 - 文档与错误提示对齐：附注抽取须配置密钥；无密钥/失败不退回关键词取数；确定性抽取函数已删除
 - 合计来源标明 `eastmoney_tabular`（表格化披露直读，非 XBRL 实例）

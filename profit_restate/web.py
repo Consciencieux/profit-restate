@@ -7,6 +7,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from profit_restate.checker import (
+    blocked_from_checker_dict,
+    item_name,
+    pending_from_checker_dict,
+)
 from profit_restate.paths import OUT
 from profit_restate.pipeline import run as pipeline_run
 
@@ -33,12 +38,13 @@ def _result_paths(code: str, year: int) -> tuple[Path, Path]:
 
 
 def _summary_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    checker = payload["checker"]
     return {
         "证券代码": payload["code"],
         "年份": payload["year"],
         "名称": payload.get("name"),
-        "核对是否阻断": payload["checker"]["blocked"],
-        "待人工项": [i["name"] for i in payload["checker"]["pending_human"]],
+        "核对是否阻断": blocked_from_checker_dict(checker),
+        "待人工项": [item_name(i) for i in pending_from_checker_dict(checker)],
         "还原利润_元": (payload.get("restate") or {}).get("P_star"),
         "D_S": (payload.get("restate") or {}).get("D_S"),
         "D_S_R": (payload.get("restate") or {}).get("D_S_R"),
@@ -63,13 +69,11 @@ def _summary_from_files(
             data = json.loads(js_path.read_text(encoding="utf-8"))
             checker = data.get("checker") or {}
             rest = data.get("restate") or {}
-            pending = checker.get("pending_human") or []
+            pending = pending_from_checker_dict(checker)
             summary.update(
                 {
-                    "核对是否阻断": checker.get("blocked"),
-                    "待人工项": [
-                        (i.get("name") if isinstance(i, dict) else i) for i in pending
-                    ],
+                    "核对是否阻断": blocked_from_checker_dict(checker),
+                    "待人工项": [item_name(i) for i in pending],
                     "还原利润_元": rest.get("P_star"),
                     "D_S": rest.get("D_S"),
                     "D_S_R": rest.get("D_S_R"),
@@ -276,13 +280,11 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
             }
             checker = data.get("checker") or {}
             rest = data.get("restate") or {}
-            pending = checker.get("pending_human") or []
+            pending = pending_from_checker_dict(checker)
             summary.update(
                 {
-                    "核对是否阻断": checker.get("blocked"),
-                    "待人工项": [
-                        (i.get("name") if isinstance(i, dict) else i) for i in pending
-                    ],
+                    "核对是否阻断": blocked_from_checker_dict(checker),
+                    "待人工项": [item_name(i) for i in pending],
                     "还原利润_元": rest.get("P_star"),
                     "D_S": rest.get("D_S"),
                     "D_S_R": rest.get("D_S_R"),

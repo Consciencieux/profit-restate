@@ -7,6 +7,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from profit_restate.checker import (
+    blocked_from_checker_dict,
+    item_name,
+    pending_from_checker_dict,
+)
 from profit_restate.paths import wan_round, yuan_to_wan
 
 _WITHHELD_TEXT = "核对未通过或数据未齐，暂不形成意见。"
@@ -35,11 +40,12 @@ def _pending_list(pending_human: Any) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for item in pending_human:
         if isinstance(item, dict):
-            out.append(item)
+            # Normalize so callers can read either 名称 or name
+            name = item_name(item)
+            out.append({**item, "name": name, "名称": name})
         else:
-            # CheckItem-like objects
-            name = getattr(item, "name", None) or str(item)
-            out.append({"name": name})
+            name = item_name(item)
+            out.append({"name": name, "名称": name})
     return out
 
 
@@ -62,9 +68,9 @@ def build_reference_opinion(
     del totals, footnote  # reserved for future factual lines; numbers come from restate
 
     checker = checker or {}
-    blocked = bool(checker.get("blocked"))
+    blocked = blocked_from_checker_dict(checker)
     if pending_human is None:
-        pending_human = checker.get("pending_human") or []
+        pending_human = pending_from_checker_dict(checker)
 
     if blocked or not isinstance(restate, dict) or restate.get("P_star") is None:
         return {"status": "withheld", "text": _WITHHELD_TEXT}
@@ -114,7 +120,7 @@ def build_reference_opinion(
 
     pending = _pending_list(pending_human)
     if pending:
-        names = [str(i.get("name") or "").strip() for i in pending]
+        names = [item_name(i).strip() for i in pending]
         names = [n for n in names if n]
         if names:
             shown = "、".join(names[:5])

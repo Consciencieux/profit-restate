@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from profit_restate.agent.loop import run_agent_loop
-from profit_restate.checker import check_pipeline
+from profit_restate.checker import check_pipeline, pending_from_checker_dict
 from profit_restate.restate import restate
 from profit_restate.sources.fetch import fetch_annual_report
 from profit_restate.sources.pdf import extract_pages
@@ -69,7 +69,7 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
         footnote=footnote,
         checker=checker_dict,
         restate=rest.to_dict() if rest else None,
-        pending_human=checker_dict.get("pending_human") or [],
+        pending_human=pending_from_checker_dict(checker_dict),
     )
 
     payload: dict[str, Any] = {

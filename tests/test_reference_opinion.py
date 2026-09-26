@@ -48,8 +48,8 @@ def test_ready_includes_key_numbers_and_disclaimer():
 def test_ready_mentions_pending_human():
     rest = _complete_restate()
     pending = [
-        {"name": "grant_projects", "detail": "missing list", "ok": False, "action": "pending_human"},
-        {"name": "A", "detail": "A missing", "ok": False, "action": "pending_human"},
+        {"name": "项目级政府补助清单", "detail": "附注未单列", "ok": False, "action": "pending_human"},
+        {"name": "资本化摊销", "detail": "未单独披露", "ok": False, "action": "pending_human"},
     ]
     out = build_reference_opinion(
         code="688000",
@@ -61,7 +61,7 @@ def test_ready_mentions_pending_human():
     )
     assert out["status"] == "ready"
     assert "待人工" in out["text"]
-    assert "grant_projects" in out["text"]
+    assert "项目级政府补助清单" in out["text"]
     assert "共2项" in out["text"]
 
 
@@ -89,3 +89,35 @@ def test_withheld_when_restate_missing():
     assert out["status"] == "withheld"
     assert "暂不形成意见" in out["text"]
     assert "信用评级" not in out["text"]
+
+
+
+def test_ready_with_chinese_checker_keys():
+    """New export keys 待人工 / 是否阻断 still drive opinion text."""
+    rest = _complete_restate()
+    out = build_reference_opinion(
+        code="688000",
+        year=2023,
+        name="示例科技",
+        checker={
+            "是否阻断": False,
+            "待人工": [
+                {"名称": "项目级政府补助清单", "说明": "附注未单列", "是否通过": False, "处理": "待人工"},
+            ],
+        },
+        restate=rest,
+    )
+    assert out["status"] == "ready"
+    assert "待人工" in out["text"]
+    assert "项目级政府补助清单" in out["text"]
+
+
+def test_withheld_with_chinese_blocked_key():
+    rest = _complete_restate()
+    out = build_reference_opinion(
+        code="688000",
+        year=2023,
+        checker={"是否阻断": True, "待人工": []},
+        restate=rest,
+    )
+    assert out["status"] == "withheld"

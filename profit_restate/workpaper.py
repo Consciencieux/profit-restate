@@ -6,6 +6,12 @@ import json
 from pathlib import Path
 from typing import Any
 
+from profit_restate.checker import (
+    blocked_from_checker_dict,
+    item_detail,
+    item_name,
+    pending_from_checker_dict,
+)
 from profit_restate.paths import OUT, wan_round, yuan_to_wan
 
 
@@ -39,8 +45,8 @@ def _to_markdown(p: dict[str, Any]) -> str:
     r = p.get("restate")  # may be None when inputs incomplete / blocked
     c = p.get("checker") or {}
     cites = p.get("citations") or []
-    pending = c.get("pending_human") or []
-    blocked = bool(c.get("blocked"))
+    pending = pending_from_checker_dict(c)
+    blocked = blocked_from_checker_dict(c)
 
     layer = "—"
     layer_note = ""
@@ -130,7 +136,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
         lines.append("（无）")
     else:
         for item in pending:
-            lines.append(f"- **{item.get('name')}**：{item.get('detail')}")
+            lines.append(f"- **{item_name(item)}**：{item_detail(item)}")
 
     lines += ["", "## 简要参考意见", ""]
     opinion = p.get("reference_opinion")
