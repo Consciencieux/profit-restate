@@ -17,8 +17,6 @@
   → 一页底稿（Markdown / JSON；含可选的简要参考意见栏）
 ```
 
-同行分位、分层提示等属于后续功能，未完成前不写入主步骤，也不写成已经具备。
-
 ## 硬性约定
 
 - **合计**（利润总额、营业收入、费用化研发）：优先读结构化表格。当前原型用东方财富利润表接口作为合计的第一来源（不是标准电子报表）；取不到再解析年报文字。合计**不经大模型改写**。
@@ -44,11 +42,3 @@ cp .env.example .env          # 必须；填写 OPENAI_API_KEY 后才能运行�
 - 核对用的标准答案：待补（公司列表为空，待重新选定样本后再加）
 
 环境与提交流程见根目录 [CONTRIBUTING.md](../../CONTRIBUTING.md)；模块说明见 [工程文档](../engineering/README.md)。
-
-## 不做什么
-
-- 不替代内部评级，不输出违约概率或信用分
-- 不做通用粉饰识别，也不做全流程自动放贷
-- 不覆盖没有公开年报的非上市小微企业
-
-作品名称、创新说明与方案设计以方案书为准：https://gitee.com/Hackintosh_HD/gonghang-cup （GitHub：https://github.com/Consciencieux/gonghang-cup）中的 `docs/website-fields.md`、`docs/innovation.md`、`docs/design.md`。

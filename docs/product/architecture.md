@@ -43,7 +43,7 @@ profit-restate/
 │   ├── README.md             # 文档地图（根 README / product / engineering 分工）
 │   ├── product/              # 产品文档
 │   │   ├── README.md         # 产品文档入口
-│   │   ├── overview.md       # 仓库简介：步骤、约定、用法、不做什么
+│   │   ├── overview.md       # 仓库简介：步骤、约定、用法
 │   │   └── architecture.md   # 本页：目录职责 + 仓库布局
 │   └── engineering/
 │       └── README.md         # 工程文档入口（模块与数据源摘要；单篇待补）

@@ -135,7 +135,7 @@ def build_reference_opinion(
             f"还原利润按不加回摊销计算为{_wan(p_star)}万元。"
         )
 
-    # Ratios are descriptive only; 分层口径 itself is not delivered.
+    # Ratios are descriptive only.
     if distorted or layer == "D_S_R":
         grant_line = (
             f"非经常性政府补助占利润总额的比例（D_S）为{_pct(d_s)}，"

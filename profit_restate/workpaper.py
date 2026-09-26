@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Any
 
 from profit_restate.checker import (
-    blocked_from_checker_dict,
     item_detail,
     item_name,
     pending_from_checker_dict,
@@ -55,7 +54,7 @@ def _band(value: float, edges: list[tuple[float, str]]) -> str:
     return edges[-1][1]
 
 
-# 本工具自定参考区间，用于单户高低判断；不是行业分位。
+# 本工具自定参考区间，用于单户高低判断。
 _DS_BANDS = [(0.10, "较低"), (0.30, "中等"), (1.0, "较高")]
 _DSR_BANDS = [(0.01, "很低"), (0.05, "不高"), (0.15, "中等"), (1.0, "较高")]
 _KAPPA_BANDS = [(0.10, "较低"), (0.30, "中等"), (1.0, "较高")]
@@ -63,7 +62,7 @@ _RHO_BANDS = [(0.05, "较低"), (0.15, "中等"), (0.30, "较高"), (10.0, "很�
 
 
 def indicator_meanings(r: dict[str, Any], totals: dict[str, Any] | None = None) -> dict[str, str]:
-    """Short band labels for the workpaper table. Not an industry ranking."""
+    """Short band labels for the workpaper table."""
     totals = totals or {}
     p_star = r.get("P_star")
     p = r.get("P")
@@ -148,19 +147,11 @@ def _to_markdown(p: dict[str, Any]) -> str:
     c = p.get("checker") or {}
     cites = p.get("citations") or []
     pending = pending_from_checker_dict(c)
-    blocked = blocked_from_checker_dict(c)
-
-    layer = "尚未完成"
-    layer_note = "（行业分位 / 四象限未纳入主路径）"
-    if blocked or r is None:
-        layer = "无法还原（输入不全）"
-        layer_note = ""
 
     lines = [
         f"# 科创企业盈利质量审查底稿 · {_issuer_heading(p.get('name'), p['code'], p['year'])}",
         "",
         f"- 数据来源（合计）：`{t.get('source')}`",
-        f"- 分层口径：`{layer}`{layer_note}",
         "",
         "## 调整前（直读，不经模型）",
         "",
@@ -228,7 +219,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
             f"| $\\kappa$ | {_pct(r.get('kappa'))} | {meaning['kappa']} |",
             f"| $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} | {meaning['rho_star']} |",
             "",
-            "> 表中高低采用本工具参考区间，不是同业比较。",
+            "> 表中高低采用本工具自定参考区间。",
             "",
         ]
         synthesis = (p.get("synthesis") or "").strip()
