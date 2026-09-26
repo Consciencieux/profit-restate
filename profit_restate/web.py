@@ -42,61 +42,67 @@ def _summary_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
 def do_run(
     code: str, year: Any, force_fetch: bool
 ) -> tuple[dict[str, Any], str]:
-    code_s, year_i, err = _parse_inputs(code, year)
-    if err:
-        return {"error": err}, err
-    assert code_s is not None and year_i is not None
+    """Run pipeline; never raise — return friendly Chinese errors for the UI."""
     try:
+        code_s, year_i, err = _parse_inputs(code, year)
+        if err:
+            return {"error": err}, err
+        assert code_s is not None and year_i is not None
         payload = pipeline_run(code_s, year_i, force_fetch=bool(force_fetch))
-    except Exception as exc:  # noqa: BLE001 — surface to UI
+        summary = _summary_from_payload(payload)
+        md_path = Path(payload["workpaper_md"])
+        md = md_path.read_text(encoding="utf-8") if md_path.is_file() else ""
+        return summary, md
+    except Exception as exc:  # noqa: BLE001 — surface to UI, keep process alive
         msg = f"运行失败：{exc}"
         return {"error": msg}, msg
-    summary = _summary_from_payload(payload)
-    md_path = Path(payload["workpaper_md"])
-    md = md_path.read_text(encoding="utf-8") if md_path.is_file() else ""
-    return summary, md
 
 
 def do_show(code: str, year: Any) -> tuple[dict[str, Any], str]:
-    code_s, year_i, err = _parse_inputs(code, year)
-    if err:
-        return {"error": err}, err
-    assert code_s is not None and year_i is not None
+    """Load existing workpaper; never raise — return friendly Chinese errors."""
+    try:
+        code_s, year_i, err = _parse_inputs(code, year)
+        if err:
+            return {"error": err}, err
+        assert code_s is not None and year_i is not None
 
-    path = OUT / f"{code_s}_{year_i}_workpaper.md"
-    if not path.is_file():
-        msg = f"未找到已有底稿：{path}"
-        return {"error": msg, "path": str(path)}, msg
+        path = OUT / f"{code_s}_{year_i}_workpaper.md"
+        if not path.is_file():
+            msg = f"未找到已有底稿：{path}"
+            return {"error": msg, "path": str(path)}, msg
 
-    md = path.read_text(encoding="utf-8")
-    summary: dict[str, Any] = {
-        "code": code_s,
-        "year": year_i,
-        "workpaper_md": str(path),
-        "exists": True,
-    }
-    js_path = OUT / f"{code_s}_{year_i}_workpaper.json"
-    if js_path.is_file():
-        try:
-            data = json.loads(js_path.read_text(encoding="utf-8"))
-            checker = data.get("checker") or {}
-            rest = data.get("restate") or {}
-            pending = checker.get("pending_human") or []
-            summary.update(
-                {
-                    "blocked": checker.get("blocked"),
-                    "pending_human": [
-                        (i.get("name") if isinstance(i, dict) else i) for i in pending
-                    ],
-                    "P_star_yuan": rest.get("P_star"),
-                    "D_S": rest.get("D_S"),
-                    "D_S_R": rest.get("D_S_R"),
-                    "reference_opinion": data.get("reference_opinion"),
-                }
-            )
-        except json.JSONDecodeError:
-            summary["json_note"] = "配套 JSON 无法解析，仅展示 Markdown。"
-    return summary, md
+        md = path.read_text(encoding="utf-8")
+        summary: dict[str, Any] = {
+            "code": code_s,
+            "year": year_i,
+            "workpaper_md": str(path),
+            "exists": True,
+        }
+        js_path = OUT / f"{code_s}_{year_i}_workpaper.json"
+        if js_path.is_file():
+            try:
+                data = json.loads(js_path.read_text(encoding="utf-8"))
+                checker = data.get("checker") or {}
+                rest = data.get("restate") or {}
+                pending = checker.get("pending_human") or []
+                summary.update(
+                    {
+                        "blocked": checker.get("blocked"),
+                        "pending_human": [
+                            (i.get("name") if isinstance(i, dict) else i) for i in pending
+                        ],
+                        "P_star_yuan": rest.get("P_star"),
+                        "D_S": rest.get("D_S"),
+                        "D_S_R": rest.get("D_S_R"),
+                        "reference_opinion": data.get("reference_opinion"),
+                    }
+                )
+            except json.JSONDecodeError:
+                summary["json_note"] = "配套 JSON 无法解析，仅展示 Markdown。"
+        return summary, md
+    except Exception as exc:  # noqa: BLE001 — surface to UI, keep process alive
+        msg = f"读取底稿失败：{exc}"
+        return {"error": msg}, msg
 
 
 def build_app():
@@ -108,7 +114,8 @@ def build_app():
 # profit-restate 本地演示
 
 本页仅供**本地演示**与底稿复核，**不是信用评级**，也不输出违约概率或授信结论。<br>
-未配置接口密钥时，附注取数走关键词确定性路径。
+未配置接口密钥时，附注取数走关键词确定性路径。<br>
+**提示：** 首次「运行」会下载年报并抽取 PDF，可能较久（数分钟）；请耐心等待，勿重复点击。已有缓存时会快很多。
             """.strip()
         )
         with gr.Row():
@@ -125,17 +132,25 @@ def build_app():
             fn=do_run,
             inputs=[code, year, force_fetch],
             outputs=[summary, workpaper],
+            concurrency_limit=1,
         )
         btn_show.click(
             fn=do_show,
             inputs=[code, year],
             outputs=[summary, workpaper],
+            concurrency_limit=1,
         )
+    # Gradio 6：显式 queue，长任务走队列，避免 websocket 空闲断连时进程无状态更新
+    demo.queue(default_concurrency_limit=1)
     return demo
 
 
 def main() -> None:
-    build_app().launch()
+    demo = build_app()
+    demo.launch(
+        server_name="127.0.0.1",
+        show_error=True,
+    )
 
 
 if __name__ == "__main__":

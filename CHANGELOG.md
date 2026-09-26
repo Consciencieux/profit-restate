@@ -21,6 +21,7 @@
 
 ### 修复
 
+- Gradio 本地页「connection to the server was lost」：`do_run`/`do_show` 全面捕获异常；`launch(server_name="127.0.0.1", show_error=True)`；显式 `demo.queue(default_concurrency_limit=1)`；UI 提示首次下载可能较久
 - `restate is None` 时底稿仍可导出（「无法还原 / 待人工」），不再抛异常
 - 附注标签支持 PDF 换行拆字；金额从标签后原文窗口提取
 - 计入损益补助合计支持标题与明细跨页（如 236 / 237）
