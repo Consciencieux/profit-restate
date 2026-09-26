@@ -38,8 +38,24 @@ def _result_paths(code: str, year: int) -> tuple[Path, Path]:
     return OUT / f"{stem}.md", OUT / f"{stem}.json"
 
 
+def _indicator_how_to_read(rest: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "还原利润_元": rest.get("P_star"),
+        "还原利润怎么看": "去掉非经常补助并把本期资本化改回费用后，自己赚不赚钱",
+        "D_S": rest.get("D_S"),
+        "D_S怎么看": "利润依不依赖补助（利润为负或过小时失真）",
+        "D_S_R": rest.get("D_S_R"),
+        "D_S_R怎么看": "补助相对营业收入有多大",
+        "kappa": rest.get("kappa"),
+        "kappa怎么看": "本期研发有多少被资本化",
+        "rho_star": rest.get("rho_star"),
+        "rho_star怎么看": "研发力度（研发投入占营业收入）",
+    }
+
+
 def _summary_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
     checker = payload["checker"]
+    rest = payload.get("restate") or {}
     return {
         "证券代码": payload["code"],
         "年份": payload["year"],
@@ -47,9 +63,7 @@ def _summary_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "核对是否阻断": blocked_from_checker_dict(checker),
         "结论已核对": conclusion_verified_from_checker_dict(checker),
         "待人工项": [item_name(i) for i in pending_from_checker_dict(checker)],
-        "还原利润_元": (payload.get("restate") or {}).get("P_star"),
-        "D_S": (payload.get("restate") or {}).get("D_S"),
-        "D_S_R": (payload.get("restate") or {}).get("D_S_R"),
+        **_indicator_how_to_read(rest),
         "结果说明文件": payload.get("workpaper_md"),
         "结果数据文件": payload.get("workpaper_json"),
         "参考意见": payload.get("reference_opinion"),
@@ -77,9 +91,7 @@ def _summary_from_files(
                     "核对是否阻断": blocked_from_checker_dict(checker),
                     "结论已核对": conclusion_verified_from_checker_dict(checker),
                     "待人工项": [item_name(i) for i in pending],
-                    "还原利润_元": rest.get("P_star"),
-                    "D_S": rest.get("D_S"),
-                    "D_S_R": rest.get("D_S_R"),
+                    **_indicator_how_to_read(rest),
                     "参考意见": data.get("reference_opinion"),
                 }
             )
@@ -289,9 +301,7 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
                     "核对是否阻断": blocked_from_checker_dict(checker),
                     "结论已核对": conclusion_verified_from_checker_dict(checker),
                     "待人工项": [item_name(i) for i in pending],
-                    "还原利润_元": rest.get("P_star"),
-                    "D_S": rest.get("D_S"),
-                    "D_S_R": rest.get("D_S_R"),
+                    **_indicator_how_to_read(rest),
                     "参考意见": data.get("reference_opinion"),
                 }
             )

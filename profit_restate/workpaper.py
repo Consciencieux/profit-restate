@@ -126,13 +126,13 @@ def _to_markdown(p: dict[str, Any]) -> str:
 
     if isinstance(r, dict) and r.get("P_star") is not None:
         lines += [
-            "| 指标 | 值 |",
-            "| --- | ---: |",
-            f"| 还原利润 $P^{{\\ast}}$ | {_w(r.get('P_star'))} 万元 |",
-            f"| $D_S$ | {_pct(r.get('D_S'))} |",
-            f"| $D_S^{{R}}$ | {_pct(r.get('D_S_R'))} |",
-            f"| $\\kappa$ | {_pct(r.get('kappa'))} |",
-            f"| $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} |",
+            "| 指标 | 值 | 怎么看 |",
+            "| --- | ---: | --- |",
+            f"| 还原利润 $P^{{\\ast}}$ | {_w(r.get('P_star'))} 万元 | 去掉非经常补助，并把本期资本化研发改回费用后，公司自己赚不赚钱 |",
+            f"| $D_S$ | {_pct(r.get('D_S'))} | 非经常补助占利润总额的比重，看利润依不依赖补助；利润为负或过小时这个数会失真 |",
+            f"| $D_S^{{R}}$ | {_pct(r.get('D_S_R'))} | 非经常补助占营业收入的比重，看补助相对整家公司收入有多大 |",
+            f"| $\\kappa$ | {_pct(r.get('kappa'))} | 本期研发有多少被资本化、没有立刻进费用 |",
+            f"| $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} | 研发投入占营业收入的比重，看研发力度 |",
             "",
         ]
     else:
