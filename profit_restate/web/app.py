@@ -47,11 +47,11 @@ _BUSY_STATUS = (
     "完成前不能打开或删除结果。"
 )
 
+# Gradio 把已用时间和 ETA 写在同一串（如 47.5/0.0s）；无分步进度时 ETA 恒为 0，整行不显示。
 _LAUNCH_CSS = """
-.gradio-container { max-width: 52rem !important; }
-#run-status textarea { min-height: 4.5rem; }
+#run-status .progress-text { display: none !important; }
+#run-status .eta-bar { display: none !important; }
 """
-
 
 def _download_updates(
     md_path: Path | None, js_path: Path | None
@@ -512,7 +512,7 @@ def build_app():
 - 「开始分析」可能较久（首次下载年报时尤其如此）。进度只显示在「当前状态」；请勿重复点击。
 - 已有同一代码和年份的结果时，须勾选「允许覆盖已有结果」才会重跑。
 - 下方列表选中即可打开，并写回上面的代码和年份。删除须对同一项点两次。
-- 完整底稿在「完整结果说明」里展开。「取消排队」只取消还没开始的任务。
+- 「取消排队」只取消还没开始的任务。
                 """.strip()
             )
 
@@ -520,49 +520,44 @@ def build_app():
             label="当前状态",
             value="空闲。可开始分析，或从下方列表打开已有结果。",
             interactive=False,
-            lines=3,
+            lines=2,
             elem_id="run-status",
         )
 
-        with gr.Group():
-            gr.Markdown("**本次分析**")
-            with gr.Row():
-                code = gr.Textbox(label="证券代码", placeholder="例如 688696", scale=2)
-                year = gr.Number(label="年份", value=None, precision=0, scale=1)
-            with gr.Row():
-                force_fetch = gr.Checkbox(label="强制重新下载年报", value=False)
-                allow_overwrite = gr.Checkbox(label="允许覆盖已有结果", value=False)
-            with gr.Row():
-                btn_run = gr.Button("开始分析", variant="primary")
-                btn_cancel = gr.Button("取消排队", variant="stop", interactive=False)
-                btn_show = gr.Button("查看已有结果")
+        with gr.Row():
+            code = gr.Textbox(label="证券代码", placeholder="例如 688696", scale=2)
+            year = gr.Number(label="年份", value=None, precision=0, scale=1)
+            force_fetch = gr.Checkbox(label="强制重新下载年报", value=False, scale=1)
+            allow_overwrite = gr.Checkbox(label="允许覆盖已有结果", value=False, scale=1)
 
-        with gr.Group():
-            gr.Markdown("**结果**")
-            summary = gr.Markdown()
-            with gr.Accordion("完整结果说明", open=False):
-                workpaper = gr.Markdown()
-            with gr.Row():
-                dl_md = gr.DownloadButton(
-                    label="下载结果说明（.md）", value=_NO_FILE, interactive=False
-                )
-                dl_json = gr.DownloadButton(
-                    label="下载结果数据（.json）", value=_NO_FILE, interactive=False
-                )
+        with gr.Row():
+            btn_run = gr.Button("开始分析", variant="primary")
+            btn_cancel = gr.Button("取消排队", variant="stop", interactive=False)
+            btn_show = gr.Button("查看已有结果")
 
-        with gr.Group():
-            gr.Markdown("**本地已有结果**")
-            list_hint = gr.Markdown(list_hint_text())
-            file_list = gr.Dropdown(
-                label="已有结果（公司 / 年份 + 修改时间）",
-                choices=list_out_choices(),
-                value=None,
-                interactive=True,
+        summary = gr.Markdown(label="结果摘要")
+        workpaper = gr.Markdown(label="完整结果说明")
+
+        with gr.Row():
+            dl_md = gr.DownloadButton(
+                label="下载结果说明（.md）", value=_NO_FILE, interactive=False
             )
-            with gr.Row():
-                btn_refresh = gr.Button("刷新列表")
-                btn_open = gr.Button("打开所选结果")
-                btn_delete = gr.Button("删除所选结果", variant="stop")
+            dl_json = gr.DownloadButton(
+                label="下载结果数据（.json）", value=_NO_FILE, interactive=False
+            )
+
+        gr.Markdown("### 本地已有结果")
+        list_hint = gr.Markdown(list_hint_text())
+        file_list = gr.Dropdown(
+            label="已有结果（公司 / 年份 + 修改时间）",
+            choices=list_out_choices(),
+            value=None,
+            interactive=True,
+        )
+        with gr.Row():
+            btn_refresh = gr.Button("刷新列表")
+            btn_open = gr.Button("打开所选结果")
+            btn_delete = gr.Button("删除所选结果", variant="stop")
 
         _wire_events(
             status=status,
@@ -590,17 +585,9 @@ def build_app():
 
 
 def main() -> None:
-    import gradio as gr
-    from gradio.themes import Base
-
     demo = build_app()
     demo.launch(
         server_name="127.0.0.1",
         show_error=True,
-        theme=Base(
-            primary_hue="slate",
-            secondary_hue="slate",
-            neutral_hue="slate",
-        ),
         css=_LAUNCH_CSS,
     )
