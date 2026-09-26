@@ -153,6 +153,15 @@ def _yuan_zh(x: float) -> str:
     return f"{float(x):,.2f} 元"
 
 
+def _pending_detail(kind: str, detail: str) -> str:
+    """kind: report = 年报口径；extract = 抽取未完成。"""
+    prefix = "年报口径：" if kind == "report" else "抽取未完成："
+    text = (detail or "").strip()
+    if text.startswith("年报口径：") or text.startswith("抽取未完成："):
+        return text
+    return prefix + text
+
+
 
 @dataclass
 class AmortizationDecision:
@@ -271,7 +280,7 @@ def check_pipeline(
     - 合计缺项 → 阻断
     - 非经常补助未抽出 → 阻断
     - 计入损益补助合计与非经常补助不一致 → 待人工且结论降级（并列列出，不改数，仍可出试算）
-    - 无项目级补助清单 → 待人工（不降级还原结论）
+    - 无项目级补助清单 → 不列入待核验（底稿项目节写「无」）
     - 有清单则加总，对不上非经常补助且对不上计入损益合计 → 待人工且结论降级
     - 有资本化但无摊销 → 待人工「资本化摊销」（还原不加回；结论降级）
     - 开发支出本期减少两栏为空 → 视为已披露摊销 0，可采信
@@ -323,7 +332,10 @@ def check_pipeline(
                 CheckItem(
                     "非经常补助缺页码",
                     False,
-                    "已抽出非经常性政府补助金额，但无工具页码，不得写成已核对通过。",
+                    _pending_detail(
+                        "extract",
+                        "已抽出非经常性政府补助金额，但无工具页码，不得写成已核对通过。",
+                    ),
                     "pending_human",
                 )
             )
@@ -334,7 +346,7 @@ def check_pipeline(
             CheckItem(
                 "本期资本化研发",
                 False,
-                "未能从附注确定本期资本化研发金额，需人工核对。",
+                _pending_detail("extract", "未能从附注确定本期资本化研发金额。"),
                 "pending_human",
             )
         )
@@ -354,7 +366,10 @@ def check_pipeline(
                 CheckItem(
                     "本期资本化缺页码",
                     False,
-                    "已抽出本期资本化研发金额，但无工具页码，不得写成已核对通过。",
+                    _pending_detail(
+                        "extract",
+                        "已抽出本期资本化研发金额，但无工具页码，不得写成已核对通过。",
+                    ),
                     "pending_human",
                 )
             )
@@ -368,7 +383,10 @@ def check_pipeline(
             CheckItem(
                 "资本化摊销",
                 False,
-                "本期有资本化研发，但附注未单独披露当期摊销；还原不加回摊销，需人工确认。",
+                _pending_detail(
+                    "report",
+                    "本期有资本化研发，但附注未单独披露当期摊销；还原不加回摊销，需选定后才能加回。",
+                ),
                 "pending_human",
             )
         )
@@ -380,12 +398,15 @@ def check_pipeline(
             CheckItem(
                 "摊销疑似抽成研发投入合计",
                 False,
-                (
+                _pending_detail(
+                    "extract",
+                    (
                     f"抽出摊销 {_yuan_zh(dec.extracted)}{page_note}，"
                     f"与资本化 {_yuan_zh(float(c))}{c_page_note}加费用化 {_yuan_zh(float(totals['E']))} "
                     f"之和 {_yuan_zh(dec.c_plus_e)} 相差不超过 {_yuan_zh(dec.tolerance)}；"
                     "疑似把研发投入合计误当作摊销。"
-                    "结果说明保留抽出数；还原不加回该笔，需人工确认当期摊销。"
+                    "结果说明保留抽出数；还原不加回该笔，需确认当期摊销。"
+                    ),
                 ),
                 "pending_human",
             )
@@ -396,10 +417,13 @@ def check_pipeline(
             CheckItem(
                 "摊销疑似抽成资本化金额",
                 False,
-                (
+                _pending_detail(
+                    "extract",
+                    (
                     f"抽出摊销 {_yuan_zh(dec.extracted)}{page_note} 与本期资本化 "
                     f"{_yuan_zh(float(c))} 几乎相等；疑似同一行抄错。"
-                    "结果说明保留抽出数；还原不加回该笔，需人工确认当期摊销。"
+                    "结果说明保留抽出数；还原不加回该笔，需确认当期摊销。"
+                    ),
                 ),
                 "pending_human",
             )
@@ -411,9 +435,14 @@ def check_pipeline(
                 "摊销疑似抽成费用化研发",
                 False,
                 (
+                    _pending_detail(
+                        "extract",
+                        (
                     f"抽出摊销 {_yuan_zh(dec.extracted)}{page_note} 与费用化研发 "
                     f"{_yuan_zh(float(totals['E']))} 几乎相等；疑似同一行抄错。"
-                    "结果说明保留抽出数；还原不加回该笔，需人工确认当期摊销。"
+                    "结果说明保留抽出数；还原不加回该笔，需确认当期摊销。"
+                        ),
+                    )
                 ),
                 "pending_human",
             )
@@ -440,7 +469,10 @@ def check_pipeline(
                 CheckItem(
                     "摊销缺页码",
                     False,
-                    "摊销已采信并计入还原，但无工具页码，不得写成已核对通过。",
+                    _pending_detail(
+                        "extract",
+                        "摊销已采信并计入还原，但无工具页码，不得写成已核对通过。",
+                    ),
                     "pending_human",
                 )
             )
@@ -452,11 +484,14 @@ def check_pipeline(
                 CheckItem(
                     "两套政府补助口径",
                     False,
+                    _pending_detail(
+                        "report",
                     (
                         f"计入当期损益的政府补助合计为 {_yuan_zh(pl_total)}，"
                         f"非经常性损益中的政府补助为 {_yuan_zh(s_nr)}，二者不一致；"
                         "结果说明中已并列列出，不作改数凑平。"
-                        "调整后利润仅作试算，不得写成已核对通过，需人工判断采用哪一口径。"
+                        "调整后利润仅作试算，不得写成已核对通过，需选定采用哪一口径。"
+                    ),
                     ),
                     "pending_human",
                 )
@@ -472,16 +507,7 @@ def check_pipeline(
             )
 
     projects = footnote.get("grant_projects")
-    if not projects:
-        rep.items.append(
-            CheckItem(
-                "项目级政府补助清单",
-                False,
-                "附注未单列项目级政府补助明细，或未能抽出；需人工对照年报核对。",
-                "pending_human",
-            )
-        )
-    else:
+    if projects:
         rep.items.append(
             CheckItem(
                 "项目级政府补助清单",
@@ -496,7 +522,7 @@ def check_pipeline(
                 CheckItem(
                     "项目级补助明细加总",
                     False,
-                    "项目级清单中有条目缺少金额，无法与附注合计核对。",
+                    _pending_detail("extract", "项目级清单中有条目缺少金额，无法与附注合计核对。"),
                     "pending_human",
                 )
             )
@@ -513,10 +539,13 @@ def check_pipeline(
                     CheckItem(
                         "项目级补助明细加总",
                         False,
+                        _pending_detail(
+                            "report",
                         (
                             f"项目明细加总为 {_yuan_zh(summed)}，"
                             f"与{shown}均相差超过 1 元；"
                             "不得改数凑平，调整后利润仅作试算。"
+                        ),
                         ),
                         "pending_human",
                     )
@@ -541,7 +570,10 @@ def check_pipeline(
                 CheckItem(
                     "资本化政策疑似抽成补助政策",
                     False,
-                    "「资本化政策」栏摘到的是政府补助会计政策，不是研发资本化条件；需人工改挂或重抽。",
+                    _pending_detail(
+                        "extract",
+                        "「资本化政策」栏摘到的是政府补助会计政策，不是研发资本化条件；需改挂或重抽。",
+                    ),
                     "pending_human",
                 )
             )
@@ -553,10 +585,13 @@ def check_pipeline(
             CheckItem(
                 "递延转入口径",
                 False,
+                _pending_detail(
+                    "report",
                 (
                     f"与资产相关计入其他收益为 {_yuan_zh(float(asset_oi))}，"
                     f"负债项目本期转入其他收益为 {_yuan_zh(float(deferred))}，二者不是同一行；"
-                    "结果说明优先列前者，需人工确认。"
+                    "结果说明优先列前者，需确认采用哪一口径。"
+                ),
                 ),
                 "pending_human",
             )
@@ -569,7 +604,10 @@ def check_pipeline(
             CheckItem(
                 "提交与工具结果不符",
                 False,
-                detail + "。提交字段未与本次工具结果对齐，不得写成已核对通过。",
+                _pending_detail(
+                    "extract",
+                    detail + "。提交字段未与本次工具结果对齐，不得写成已核对通过。",
+                ),
                 "pending_human",
             )
         )

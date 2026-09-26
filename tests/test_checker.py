@@ -12,7 +12,7 @@ from profit_restate.checker import (
 )
 
 
-def test_grant_projects_pending_is_chinese():
+def test_missing_grant_projects_not_pending():
     report = check_pipeline(
         totals={"P": 1e8, "R": 5e8, "E": 1e7},
         footnote={
@@ -21,19 +21,14 @@ def test_grant_projects_pending_is_chinese():
             "C_yuan": 0.0,
             "C_page": 20,
             "A_yuan": 0.0,
+            "pl_grant_total_yuan": 1e6,
             "grant_projects": [],
         },
         restate_ok=True,
     )
-    pending = report.pending_human
-    assert pending
-    names = " ".join(i.name for i in pending)
-    details = " ".join(i.detail for i in pending)
-    assert "项目级政府补助清单" in names
-    assert "grant_projects" not in names
-    assert "project-level" not in details
-    assert "pending human" not in details
-    assert "需人工" in details
+    names = " ".join(i.name for i in report.pending_human)
+    assert "项目级政府补助清单" not in names
+    assert report.conclusion_verified is True
 
 
 def test_two_measures_pending_is_chinese():
@@ -52,6 +47,7 @@ def test_two_measures_pending_is_chinese():
     )
     hit = [i for i in report.pending_human if i.name == "两套政府补助口径"]
     assert hit
+    assert hit[0].detail.startswith("年报口径：")
     assert "不作改数凑平" in hit[0].detail
     assert "S_nr" not in hit[0].detail
     assert "≠" not in hit[0].detail
@@ -79,15 +75,9 @@ def test_to_dict_uses_chinese_keys():
     assert "blocked" not in d
     assert "items" not in d
     assert d["是否阻断"] is False
-    assert d["待人工"]
-    item = d["待人工"][0]
-    assert set(item) >= {"名称", "是否通过", "说明", "处理"}
-    assert item["处理"] == "待人工"
-    assert "pending_human" not in item
-    # 核对项中处理映射
+    assert d["待人工"] == []
     actions = {i["处理"] for i in d["核对项"]}
     assert "通过" in actions
-    assert "待人工" in actions
 
 
 def test_legacy_checker_dict_fallback():
