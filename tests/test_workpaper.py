@@ -60,10 +60,11 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "## 资本化依据" in md
     assert "摘自年报第135页" in md
     assert "开发阶段满足资本化条件" in md
+    assert "未摘到与补助或资本化有关的问询回复" not in md
     assert "## 年报中的问询回复" in md
-    assert "未摘到与补助或资本化有关的问询回复" in md
-    assert "## 政策 / 问询" not in md
+    assert "不是检索全部监管问询" not in md
     assert "问询函：无" not in md
+    assert "## 政策 / 问询" not in md
     assert "东方财富利润表" in md
     assert "eastmoney_tabular" not in md
     assert "## 盈利质量审查" in md

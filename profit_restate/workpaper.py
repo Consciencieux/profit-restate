@@ -184,6 +184,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
         f"| 营业收入 $R$ | {_w(t.get('R'))} |",
         f"| 费用化研发 $E$ | {_w(t.get('E'))} |",
         "",
+        "",
         "## 调整项（附注层）",
         "",
         "| 字段 | 万元 | 页码/说明 |",
@@ -227,6 +228,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
             "",
         ]
     lines += [
+        "",
         "## 调整后",
         "",
     ]
@@ -255,10 +257,10 @@ def _to_markdown(p: dict[str, Any]) -> str:
             "",
         ]
 
-    lines += ["## 项目级补助", ""]
+    lines += ["", "## 项目级补助", ""]
     projects = f.get("grant_projects") or []
     if not projects:
-        lines.append("附注未单列项目级清单（或未抽出）→ **待人工核验**。")
+        lines.append("无")
     else:
         lines.append("| 项目 | 金额（万元） | 页码 |")
         lines.append("| --- | ---: | --- |")
@@ -267,66 +269,46 @@ def _to_markdown(p: dict[str, Any]) -> str:
                 f"| {g.get('name','')} | {_w(g.get('amount_yuan'))} | {g.get('page','—')} |"
             )
 
-    lines += [
-        "",
-        "## 资本化依据",
-        "",
-        "用于对照本期资本化是否有政策依据。",
-        "",
-    ]
+    lines += ["", "", "## 资本化依据", ""]
     policy = str(f.get("policy_text") or "").strip()
     if policy:
         note = _page_note(f.get("policy_page"))
         if note:
             lines.append(note)
-            lines.append("")
         lines.append(policy)
     else:
-        lines.append("年报中未抽出研发资本化条件。")
+        lines.append("无")
 
-    lines += [
-        "",
-        "## 年报中的问询回复",
-        "",
-        "只摘年报里与政府补助或研发资本化有关的问询及公司答复，不是检索全部监管问询。",
-        "",
-    ]
+    lines += ["", "", "## 年报中的问询回复", ""]
     inquiry = f.get("inquiry_text")
     if _inquiry_empty(inquiry):
-        lines.append("年报中未摘到与补助或资本化有关的问询回复。")
+        lines.append("无")
     else:
         note = _page_note(f.get("inquiry_page"))
         if note:
             lines.append(note)
-            lines.append("")
         lines.append(str(inquiry).strip())
 
-    lines += [
-        "",
-        "## 事实出处",
-        "",
-    ]
+    lines += ["", "", "## 事实出处", ""]
     if not cites:
-        lines.append("（无）")
+        lines.append("无")
     else:
         for cite in cites:
             lines.append(f"- {cite}")
 
-    lines += ["", "## 待人工核验", ""]
+    lines += ["", "", "## 待人工核验", ""]
     if not pending:
-        lines.append("（无）")
+        lines.append("无")
     else:
         for item in pending:
             lines.append(f"- **{item_name(item)}**：{item_detail(item)}")
 
-    lines += ["", "## 盈利质量审查", ""]
+    lines += ["", "", "## 盈利质量审查", ""]
     quality = (p.get("quality_review") or "").strip()
     if quality:
         lines.append(quality)
-    elif isinstance(r, dict) and r.get("P_star") is not None:
-        lines.append("已还原指标，但盈利质量审查未生成。")
     else:
-        lines.append("核对未通过或数据未齐，暂不形成审查结论。")
+        lines.append("无")
 
     lines.append("")
     return "\n".join(lines)
