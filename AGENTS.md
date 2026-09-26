@@ -10,13 +10,13 @@
 2. 文档地图：[docs/README.md](docs/README.md)；产品侧：[docs/product/](docs/product/README.md)
 3. 动公式或主张时：方案书仓 `docs/innovation.md` → `docs/design.md` → `main.tex`
 4. 预期架构与路线图：本仓 `docs/engineering/architecture.md`、`docs/engineering/roadmap.md`
+5. 运行入口（命令行 / 网页 / `start-web.*`）：本仓 `docs/engineering/architecture.md` 的「运行入口」；上手见根 `README.md`
 
 ## 硬禁止（实现仓）
 
 - 合计（$P/R/E$）不经模型；不改数凑平；页码只来自工具返回值。
 - 附注抽取须配置接口密钥；无 key / 401 必须提示填密钥，禁止默认退回关键词或确定性抽取。
-- 不猜经常/非经常进公式；两套补助口径并列不互改。
-- 不把手算 / 试算表写成「系统已经能抽」；不扩信用分 / 批贷 / 通用尽调。
+- 两套补助口径并列不互改；摊销须经采信判定；`submit` 金额与页码须与工具返回对账，不一致则降级。
 - 不提交 `.env`、`data/cache/`、`out/`；路径与包名用英文（`profit_restate`）。
 - 测试金标准不写进模型提示词。
 
@@ -25,6 +25,8 @@
 | 改动 | 同步 |
 | --- | --- |
 | 公式 / $D_S$ 规则 | `profit_restate/restate.py` + 方案书 `main.tex` 与 docs |
+| 简要参考意见 | `profit_restate/reference_opinion.py` + `docs/product/`、工程架构说明 |
+| 表下综合判断 / 文末审查 | `profit_restate/agent/synthesis.py` + `docs/product/`、工程架构说明 |
 | 金标准断言 | `tests/` + 方案书案例节 |
 | 模块边界说明 | `docs/engineering/` |
 | 底稿字段对外说明 | `docs/product/` |

@@ -26,18 +26,17 @@ docs/
     architecture.md         # 目录职责 + 仓库布局
   engineering/
     README.md               # 工程文档入口
-    architecture.md         # 预期架构
-    roadmap.md              # 路线图
+    architecture.md         # 预期架构：模块、数据流、代码须保证的约定
+    roadmap.md              # 路线图：已完成与待办
 ```
 
-后续单篇文档建议：
+后续单篇（需要时再写）：
 
-- `product/workpaper.md` — 底稿栏位与「待人工」语义  
-- `product/cases.md` — 选定样本后的用例与验收数字（对方案书、对 `tests/`）  
-- （已有）[`engineering/architecture.md`](engineering/architecture.md)、[`engineering/roadmap.md`](engineering/roadmap.md)
-- `engineering/data-sources.md` — 巨潮 PDF、东财表格直读、真 XBRL 缺口  
+- `product/workpaper.md` — 底稿栏位与「待人工」语义
+- `product/cases.md` — 选定正式演示样本后的用例与验收数字（对方案书、对 `tests/`）
+- `engineering/data-sources.md` — 巨潮 PDF、东财表格直读、真 XBRL 缺口
 
-仓库简介已放在 [`product/overview.md`](product/overview.md)。目录与布局已放在 [`product/architecture.md`](product/architecture.md)。
+仓库简介见 [`product/overview.md`](product/overview.md)。目录与布局见 [`product/architecture.md`](product/architecture.md)。工程侧见 [`engineering/architecture.md`](engineering/architecture.md)、[`engineering/roadmap.md`](engineering/roadmap.md)。
 
 ## 写作约定
 

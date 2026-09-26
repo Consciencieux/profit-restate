@@ -9,8 +9,8 @@
 | [overview.md](overview.md) | **仓库简介**：主要步骤、硬性约定、怎么跑出底稿 |
 | [architecture.md](architecture.md) | **仓库布局**：目录职责表 + 仓库布局树 |
 | （本文） | 产品文档入口 |
-| `workpaper.md` | 待补：底稿字段与待人工语义 |
-| `cases.md` | 待补：选定样本后的用例与金标准对照 |
+| `workpaper.md` | 需要时再补：底稿字段与待人工语义 |
+| `cases.md` | 正式演示样本选定后再补：用例与金标准对照 |
 
 ## 职责
 
