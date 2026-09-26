@@ -63,11 +63,16 @@ def extract_amount_near(
             "error": "no amount after label",
             "context": window[:200],
         }
+    amount = nums[0]
+    header = raw[max(0, m.start() - 80) : m.end() + 80]
+    if len(nums) >= 2 and "本期金额" in header and "上期金额" in header:
+        if header.find("上期金额") < header.find("本期金额"):
+            amount = nums[1]
     return {
         "ok": True,
         "page": page,
         "label": label,
-        "amount_yuan": nums[0],
+        "amount_yuan": amount,
         "candidates_yuan": nums[:5],
         "context": (raw[max(0, m.start() - 20) : m.end() + 120])[:300],
     }

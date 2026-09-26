@@ -183,6 +183,7 @@ def test_amortization_real_value_passes():
         "S_nr_yuan": 1e6,
         "C_yuan": 2e6,
         "A_yuan": 500_000.0,
+        "A_page": 30,
         "pl_grant_total_yuan": 1e6,
         "grant_projects": [{"name": "某项", "amount_yuan": 1.0, "page": 1}],
     }
@@ -328,5 +329,61 @@ def test_missing_page_degrades():
         restate_ok=True,
     )
     assert any(i.name == "非经常补助缺页码" for i in report.pending_human)
+    assert report.conclusion_verified is False
+
+
+def test_accepted_amortization_without_page_degrades():
+    report = check_pipeline(
+        totals={"P": 1e8, "R": 5e8, "E": 1e7},
+        footnote={
+            "S_nr_yuan": 1e6,
+            "S_nr_page": 10,
+            "C_yuan": 2e6,
+            "C_page": 20,
+            "A_yuan": 500_000.0,
+            "pl_grant_total_yuan": 1e6,
+            "grant_projects": [{"name": "某项", "amount_yuan": 1e6, "page": 1}],
+        },
+        restate_ok=True,
+    )
+    assert any(i.name == "摊销缺页码" for i in report.pending_human)
+    assert report.conclusion_verified is False
+
+
+def test_disclosed_zero_amortization_without_page_ok():
+    report = check_pipeline(
+        totals={"P": 1e8, "R": 5e8, "E": 1e7},
+        footnote={
+            "S_nr_yuan": 1e6,
+            "S_nr_page": 10,
+            "C_yuan": 2e6,
+            "C_page": 20,
+            "A_yuan": None,
+            "A_rollforward_empty": True,
+            "pl_grant_total_yuan": 1e6,
+            "grant_projects": [{"name": "某项", "amount_yuan": 1e6, "page": 1}],
+        },
+        restate_ok=True,
+    )
+    assert not any(i.name == "摊销缺页码" for i in report.pending_human)
+    assert report.conclusion_verified is True
+
+
+def test_submit_mismatch_degrades():
+    report = check_pipeline(
+        totals={"P": 1e8, "R": 5e8, "E": 1e7},
+        footnote={
+            "S_nr_yuan": 1e6,
+            "S_nr_page": 10,
+            "C_yuan": 0.0,
+            "C_page": 20,
+            "A_yuan": 0.0,
+            "pl_grant_total_yuan": 1e6,
+            "grant_projects": [{"name": "某项", "amount_yuan": 1e6, "page": 1}],
+            "submit_mismatches": ["提交的非经常补助金额与 find_non_recurring_grant 结果不一致"],
+        },
+        restate_ok=True,
+    )
+    assert any(i.name == "提交与工具结果不符" for i in report.pending_human)
     assert report.conclusion_verified is False
 

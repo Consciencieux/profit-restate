@@ -99,8 +99,35 @@ def fallback_synthesis(facts: dict[str, Any]) -> str:
     return text
 
 
+def _compact_number(text: str) -> str:
+    return (
+        str(text)
+        .replace(",", "")
+        .replace("，", "")
+        .replace(" ", "")
+    )
+
+
+def _has_figure(body: str, figure: Any) -> bool:
+    if figure is None or figure == "—":
+        return True
+    tok = _compact_number(figure)
+    if tok in body:
+        return True
+    return bool(tok.endswith(".0") and tok[:-2] in body)
+
+
+def synthesis_numbers_ok(text: str, facts: dict[str, Any]) -> bool:
+    body = _compact_number(text)
+    if not _has_figure(body, facts.get("还原利润_万元")):
+        return False
+    if not _has_figure(body, facts.get("D_S_R")):
+        return False
+    return True
+
+
 def write_synthesis(facts: dict[str, Any]) -> str:
-    """Call the model once. On any failure return the deterministic fallback."""
+    """Call the model once. On any failure or number mismatch return the fallback."""
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key:
         return fallback_synthesis(facts)
@@ -117,7 +144,8 @@ def write_synthesis(facts: dict[str, Any]) -> str:
                 "content": (
                     "根据下列事实写综合判断。"
                     "不要按 D_S、D_S^R、κ、ρ* 的顺序把表格念一遍，"
-                    "要说明这些结果合在一起意味着什么。\n"
+                    "要说明这些结果合在一起意味着什么。"
+                    "还原利润必须出现用户给出的万元数。\n"
                     + json.dumps(facts, ensure_ascii=False)
                 ),
             },
@@ -136,6 +164,8 @@ def write_synthesis(facts: dict[str, Any]) -> str:
         if r.is_error:
             return fallback_synthesis(facts)
         text = (r.json()["choices"][0]["message"].get("content") or "").strip()
-        return text or fallback_synthesis(facts)
+        if not text or not synthesis_numbers_ok(text, facts):
+            return fallback_synthesis(facts)
+        return text
     except Exception:
         return fallback_synthesis(facts)

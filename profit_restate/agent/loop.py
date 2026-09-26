@@ -232,6 +232,74 @@ def _update_partial(partial: dict, name: str, result: Any) -> None:
         partial["C_yuan"] = result["C_yuan"]
         if result.get("page") is not None:
             partial["C_page"] = result["page"]
+    elif name == "find_pl_grant_total" and result.get("pl_grant_total_yuan") is not None:
+        partial["pl_grant_total_yuan"] = result["pl_grant_total_yuan"]
+        if result.get("page") is not None:
+            partial["pl_grant_page"] = result["page"]
+
+
+def reconcile_submit(submitted: dict, tool_log: list[dict[str, Any]]) -> list[str]:
+    """Compare submit fields with tool results from this run. Empty means no conflict."""
+    last: dict[str, dict[str, Any]] = {}
+    pages: set[int] = set()
+    for ev in tool_log:
+        name = ev.get("name")
+        result = ev.get("result")
+        if not isinstance(result, dict) or not result.get("ok"):
+            continue
+        page = result.get("page")
+        if page is not None:
+            try:
+                pages.add(int(page))
+            except (TypeError, ValueError):
+                pass
+        if name in {
+            "find_non_recurring_grant",
+            "find_rd_capitalization",
+            "find_pl_grant_total",
+            "extract_amount_near",
+        }:
+            last[str(name)] = result
+
+    mismatches: list[str] = []
+
+    def _off(a: Any, b: Any) -> bool:
+        try:
+            return abs(float(a) - float(b)) > 1.0
+        except (TypeError, ValueError):
+            return True
+
+    found_snr = last.get("find_non_recurring_grant")
+    if found_snr and submitted.get("S_nr_yuan") is not None and found_snr.get("S_nr_yuan") is not None:
+        if _off(submitted.get("S_nr_yuan"), found_snr.get("S_nr_yuan")):
+            mismatches.append("提交的非经常补助金额与 find_non_recurring_grant 结果不一致")
+    found_c = last.get("find_rd_capitalization")
+    if found_c and submitted.get("C_yuan") is not None and found_c.get("C_yuan") is not None:
+        if _off(submitted.get("C_yuan"), found_c.get("C_yuan")):
+            mismatches.append("提交的本期资本化金额与 find_rd_capitalization 结果不一致")
+    found_pl = last.get("find_pl_grant_total")
+    if found_pl and submitted.get("pl_grant_total_yuan") is not None and found_pl.get("pl_grant_total_yuan") is not None:
+        if _off(submitted.get("pl_grant_total_yuan"), found_pl.get("pl_grant_total_yuan")):
+            mismatches.append("提交的计入损益补助合计与 find_pl_grant_total 结果不一致")
+
+    if pages:
+        for key, label in (
+            ("S_nr_page", "非经常补助页码"),
+            ("C_page", "本期资本化页码"),
+            ("A_page", "摊销页码"),
+            ("pl_grant_page", "计入损益补助页码"),
+        ):
+            raw = submitted.get(key)
+            if raw is None:
+                continue
+            try:
+                page_i = int(raw)
+            except (TypeError, ValueError):
+                mismatches.append(f"{label}不是有效页码")
+                continue
+            if page_i not in pages:
+                mismatches.append(f"{label}未出现在本次工具返回中")
+    return mismatches
 
 
 def _raise_api_error(response: httpx.Response) -> None:
@@ -316,6 +384,7 @@ def run_agent_loop(
     submitted: dict | None = None
     ended_plain = False  # 无 tool_calls 的纯文本结束；不续问、不 nudge
     partial: dict = {}  # find_* 已得金额；仅配合末步强制 submit，不静默代提
+    tool_log: list[dict[str, Any]] = []
     with httpx.Client(timeout=120.0) as client:
         for step in range(max_steps):
             # 末步 API 强制 tool_choice=submit（非文本续问）
@@ -363,6 +432,7 @@ def run_agent_loop(
                     args = {}
                 result = _dispatch(pages, fn, args)
                 _update_partial(partial, fn, result)
+                tool_log.append({"name": fn, "result": result})
                 if fn == "submit_footnote_fields" and result.get("ok"):
                     submitted = result["submitted"]
                 messages.append(
@@ -385,4 +455,8 @@ def run_agent_loop(
         if snippet:
             err += f"；末次摘要：{snippet}"
         raise RuntimeError(err)
-    return _normalize_footnote(submitted)
+    out = _normalize_footnote(submitted)
+    mismatches = reconcile_submit(submitted, tool_log)
+    if mismatches:
+        out["submit_mismatches"] = mismatches
+    return out

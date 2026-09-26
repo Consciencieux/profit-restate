@@ -149,28 +149,40 @@ def _parse_rd_expense(pages: list[dict]) -> dict:
     return {}
 
 
+def _prefer_current_year(cands: list[float], header: str) -> float:
+    """SSE/SZSE statements list 本期金额 before 上期金额; invert if header is reversed."""
+    if len(cands) == 1:
+        return cands[0]
+    if "上期金额" in header and "本期金额" in header:
+        if header.find("上期金额") < header.find("本期金额"):
+            return cands[1]
+        return cands[0]
+    if "上年金额" in header and "本期金额" in header:
+        if header.find("上年金额") < header.find("本期金额"):
+            return cands[1]
+        return cands[0]
+    return cands[0]
+
+
 def _line_amount(text: str, labels: list[str]) -> float | None:
-    """Find first plausible amount on the same line / next tokens after a label."""
+    """Find first plausible amount after a label; prefer 本期 over 上期."""
     lines = text.splitlines()
     for i, line in enumerate(lines):
         for lab in labels:
             if lab not in line:
                 continue
-            # same line numbers
+            header = "\n".join(lines[max(0, i - 3) : i + 1])
             nums = _NUM.findall(line)
-            # Filter page numbers and tiny ints
             cands = []
             for n in nums:
                 try:
                     v = _parse_num(n)
                 except ValueError:
                     continue
-                if abs(v) >= 1000:  # yuan-scale in statements
+                if abs(v) >= 1000:
                     cands.append(v)
             if cands:
-                # Usually current-year is first large number after label
-                return cands[0]
-            # look ahead one or two lines
+                return _prefer_current_year(cands, header)
             for j in range(1, 3):
                 if i + j >= len(lines):
                     break
@@ -184,5 +196,6 @@ def _line_amount(text: str, labels: list[str]) -> float | None:
                     if abs(v) >= 1000:
                         cands2.append(v)
                 if cands2:
-                    return cands2[0]
+                    look = header + "\n" + lines[i + j]
+                    return _prefer_current_year(cands2, look)
     return None

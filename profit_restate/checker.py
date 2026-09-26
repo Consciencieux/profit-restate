@@ -103,6 +103,8 @@ _DEGRADE_NAMES = frozenset(
         "项目级补助明细加总",
         "非经常补助缺页码",
         "本期资本化缺页码",
+        "摊销缺页码",
+        "提交与工具结果不符",
     }
 )
 
@@ -110,6 +112,12 @@ _DEGRADE_NAMES = frozenset(
 def _degrades_conclusion(name: str) -> bool:
     n = (name or "").strip()
     return n in _DEGRADE_NAMES or n.startswith("摊销疑似")
+
+
+def pending_degrades_conclusion(pending: Any) -> bool:
+    if not pending:
+        return False
+    return any(_degrades_conclusion(item_name(i)) for i in pending)
 
 
 def conclusion_verified_from_checker_dict(d: dict[str, Any] | None) -> bool:
@@ -423,6 +431,19 @@ def check_pipeline(
                 "pass",
             )
         )
+        if (
+            dec.accepted
+            and abs(float(dec.applied)) > 1.0
+            and footnote.get("A_page") is None
+        ):
+            rep.items.append(
+                CheckItem(
+                    "摊销缺页码",
+                    False,
+                    "摊销已采信并计入还原，但无工具页码，不得写成已核对通过。",
+                    "pending_human",
+                )
+            )
 
     pl_total = footnote.get("pl_grant_total_yuan")
     if s_nr is not None and pl_total is not None:
@@ -537,6 +558,18 @@ def check_pipeline(
                     f"负债项目本期转入其他收益为 {_yuan_zh(float(deferred))}，二者不是同一行；"
                     "结果说明优先列前者，需人工确认。"
                 ),
+                "pending_human",
+            )
+        )
+
+    mismatches = footnote.get("submit_mismatches") or []
+    if mismatches:
+        detail = "；".join(str(x) for x in mismatches)
+        rep.items.append(
+            CheckItem(
+                "提交与工具结果不符",
+                False,
+                detail + "。提交字段未与本次工具结果对齐，不得写成已核对通过。",
                 "pending_human",
             )
         )

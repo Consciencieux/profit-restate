@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from profit_restate.agent.synthesis import fallback_synthesis, synthesis_facts
+from profit_restate.agent.synthesis import fallback_synthesis, synthesis_facts, synthesis_numbers_ok
 from profit_restate.workpaper import _to_markdown
 
 
@@ -71,3 +71,26 @@ def test_fallback_synthesis_uses_table_bands():
     assert "还原后为" in text
     assert "试算" in text
     assert "D_S为" not in text
+
+
+def test_synthesis_rejects_wrong_restated_profit():
+    facts = synthesis_facts(
+        code="688107",
+        year=2023,
+        name="安路科技",
+        totals={"P": -197_188_000},
+        restate={
+            "P": -197_188_000,
+            "P_star": -214_437_882.39,
+            "D_S": 0.087,
+            "D_S_R": 0.025,
+            "kappa": 0.0,
+            "rho_star": 0.548,
+            "D_S_distorted": True,
+        },
+        pending_names=[],
+    )
+    bad = "安路科技还原利润为-19,718.8万元，补助影响不大。"
+    good = "安路科技还原后为-21,443.8万元，占收入2.5%，自身仍亏损。"
+    assert synthesis_numbers_ok(bad, facts) is False
+    assert synthesis_numbers_ok(good, facts) is True

@@ -12,6 +12,7 @@ from profit_restate.agent import loop as agent_loop
 from profit_restate.agent.loop import (
     _FORCE_SUBMIT_TOOL_CHOICE,
     _tool_result_for_messages,
+    reconcile_submit,
     run_agent_loop,
 )
 
@@ -205,3 +206,26 @@ def test_read_page_result_truncated_in_messages() -> None:
     assert len(payload["text"]) < 3500
     assert "已截断" in payload["text"]
     assert "3500" in payload["text"]
+
+
+def test_reconcile_submit_flags_amount_and_unseen_page():
+    submitted = {
+        "S_nr_yuan": 9_999_999.0,
+        "S_nr_page": 99,
+        "C_yuan": 200_000.0,
+        "C_page": 20,
+    }
+    log = [
+        {"name": "find_non_recurring_grant", "result": {"ok": True, "S_nr_yuan": 1_000_000.0, "page": 10}},
+        {"name": "find_rd_capitalization", "result": {"ok": True, "C_yuan": 200_000.0, "page": 20}},
+        {"name": "read_page", "result": {"ok": True, "page": 10, "text": "x"}},
+    ]
+    hits = reconcile_submit(submitted, log)
+    assert any("非经常补助金额" in x for x in hits)
+    assert any("非经常补助页码" in x for x in hits)
+    assert not any("资本化金额" in x for x in hits)
+
+
+def test_reconcile_submit_quiet_when_tools_missed():
+    submitted = {"S_nr_yuan": 1.0, "S_nr_page": 10, "C_yuan": 0.0, "C_page": 20}
+    assert reconcile_submit(submitted, []) == []

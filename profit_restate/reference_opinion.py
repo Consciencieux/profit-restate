@@ -11,6 +11,7 @@ from profit_restate.checker import (
     blocked_from_checker_dict,
     conclusion_verified_from_checker_dict,
     item_name,
+    pending_degrades_conclusion,
     pending_from_checker_dict,
 )
 from profit_restate.paths import wan_round, yuan_to_wan
@@ -77,6 +78,8 @@ def build_reference_opinion(
         return {"status": "withheld", "text": _WITHHELD_TEXT}
 
     verified = conclusion_verified_from_checker_dict(checker)
+    if pending_degrades_conclusion(pending_human):
+        verified = False
     a_accepted = bool(restate.get("A_accepted", True))
     if not a_accepted:
         verified = False

@@ -45,11 +45,10 @@ def test_ready_includes_key_numbers_and_disclaimer():
     assert "生成逻辑尚未实现" not in text
 
 
-def test_ready_mentions_pending_human():
+def test_ready_mentions_non_degrading_pending_human():
     rest = _complete_restate()
     pending = [
         {"name": "项目级政府补助清单", "detail": "附注未单列", "ok": False, "action": "pending_human"},
-        {"name": "资本化摊销", "detail": "未单独披露", "ok": False, "action": "pending_human"},
     ]
     out = build_reference_opinion(
         code="688000",
@@ -62,7 +61,24 @@ def test_ready_mentions_pending_human():
     assert out["status"] == "ready"
     assert "待人工" in out["text"]
     assert "项目级政府补助清单" in out["text"]
-    assert "共2项" in out["text"]
+
+
+def test_pending_human_argument_degrades_when_name_conflicts():
+    rest = _complete_restate()
+    pending = [
+        {"name": "项目级政府补助清单", "detail": "附注未单列", "ok": False, "action": "pending_human"},
+        {"name": "资本化摊销", "detail": "未单独披露", "ok": False, "action": "pending_human"},
+    ]
+    out = build_reference_opinion(
+        code="688000",
+        year=2023,
+        name="示例科技",
+        checker={"blocked": False, "结论已核对": True},
+        restate=rest,
+        pending_human=pending,
+    )
+    assert out["status"] == "degraded"
+    assert "资本化摊销" in out["text"]
 
 
 def test_withheld_when_blocked():
