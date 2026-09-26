@@ -48,14 +48,22 @@ def _pct(x: float | None) -> str:
     return f"{x * 100:.1f}%"
 
 
-def _per_hundred(ratio: float | None) -> str:
-    if ratio is None:
-        return "—"
-    return f"{ratio * 100:.1f}"
+def _band(value: float, edges: list[tuple[float, str]]) -> str:
+    for upper, label in edges:
+        if value < upper:
+            return label
+    return edges[-1][1]
+
+
+# 本工具自定参考区间，用于单户高低判断；不是行业分位。
+_DS_BANDS = [(0.10, "较低"), (0.30, "中等"), (1.0, "较高")]
+_DSR_BANDS = [(0.01, "很低"), (0.05, "不高"), (0.15, "中等"), (1.0, "较高")]
+_KAPPA_BANDS = [(0.10, "较低"), (0.30, "中等"), (1.0, "较高")]
+_RHO_BANDS = [(0.05, "较低"), (0.15, "中等"), (0.30, "较高"), (10.0, "很高")]
 
 
 def indicator_meanings(r: dict[str, Any], totals: dict[str, Any] | None = None) -> dict[str, str]:
-    """Case-specific reading of restated numbers; no industry ranking."""
+    """Short band labels for the workpaper table. Not an industry ranking."""
     totals = totals or {}
     p_star = r.get("P_star")
     p = r.get("P")
@@ -70,52 +78,59 @@ def indicator_meanings(r: dict[str, Any], totals: dict[str, Any] | None = None) 
         distorted = float(p) <= 0 or (d_s is not None and float(d_s) >= 1.0)
 
     if p_star is None:
-        p_star_text = "还原利润未能计算。"
+        p_star_text = "未能计算。"
     else:
-        sign = "盈利" if float(p_star) > 0 else ("盈亏平衡" if abs(float(p_star)) < 1 else "亏损")
-        p_star_text = f"剔除非经常性政府补助及本期资本化影响后为{sign} {_w(p_star)} 万元。"
-        if p is not None and abs(float(p_star) - float(p)) >= 0.5:
-            if float(p) > 0 and float(p_star) <= 0:
-                p_star_text += "账面利润总额为盈利，剔除后转为亏损，账面盈利依赖本期非经常补助或资本化。"
-            elif float(p_star) < float(p):
-                p_star_text += f"较调整前利润总额 {_w(p)} 万元下降。"
-            elif float(p_star) > float(p):
-                p_star_text += f"较调整前利润总额 {_w(p)} 万元上升。"
+        ps = float(p_star)
+        if p is not None and float(p) > 0 and ps <= 0:
+            p_star_text = "账面为盈利、剔除后转为亏损，账面盈利依赖本期补助或资本化"
+        elif ps > 0:
+            p_star_text = "剔除后仍为盈利"
+        elif abs(ps) < 1:
+            p_star_text = "剔除后接近盈亏平衡"
+        else:
+            p_star_text = "剔除后仍为亏损，当期自身经营未实现盈利"
 
     if d_s is None:
         d_s_text = "未能计算。"
     elif distorted:
-        d_s_text = (
-            f"按利润总额计算为 {_pct(d_s)}，但本期利润总额为负或补助已不小于利润，"
-            "该比例不能用于判断对补助的依赖程度。"
-        )
+        d_s_text = "利润总额为负或补助已不小于利润，不能判断对补助依赖高低"
     else:
-        d_s_text = f"非经常性政府补助相当于利润总额的 {_pct(d_s)}。"
+        level = _band(float(d_s), _DS_BANDS)
+        d_s_text = f"{level}。利润对非经常补助的依赖程度属{level}"
 
     if d_s_r is None:
         d_s_r_text = "未能计算。"
     else:
-        d_s_r_text = (
-            f"非经常性政府补助相当于营业收入的 {_pct(d_s_r)}，"
-            f"即每百元营业收入对应补助约 {_per_hundred(d_s_r)} 元。"
-        )
+        level = _band(float(d_s_r), _DSR_BANDS)
+        if level in {"很低", "不高"}:
+            d_s_r_text = f"{level}。非经常补助不是收入的主要来源"
+        elif level == "中等":
+            d_s_r_text = f"{level}。补助对收入规模有一定影响"
+        else:
+            d_s_r_text = f"{level}。补助相对收入规模偏高"
 
     if kappa is None:
         kappa_text = "未能计算。"
     elif abs(float(kappa)) < 5e-4:
-        kappa_text = "本期研发投入全部计入费用，无资本化。"
+        kappa_text = "无资本化，本期利润未被研发资本化抬高"
     else:
-        kappa_text = (
-            f"本期研发投入中 {_pct(kappa)} 予以资本化，未于当期全部计入费用。"
-        )
+        level = _band(float(kappa), _KAPPA_BANDS)
+        if level == "较高":
+            kappa_text = f"{level}。资本化把较多研发费用后移"
+        else:
+            kappa_text = f"{level}。部分研发未计入当期费用"
 
     if rho is None:
         rho_text = "未能计算。"
     else:
-        rho_text = (
-            f"研发投入相当于营业收入的 {_pct(rho)}，"
-            f"即每百元营业收入对应研发投入约 {_per_hundred(rho)} 元。"
-        )
+        level = _band(float(rho), _RHO_BANDS)
+        if level == "很高":
+            if p_star is not None and float(p_star) < 0:
+                rho_text = f"{level}。高强度研发与当期亏损同时存在"
+            else:
+                rho_text = f"{level}。研发投入占收入比重很大"
+        else:
+            rho_text = f"{level}"
 
     return {
         "P_star": p_star_text,
@@ -213,7 +228,12 @@ def _to_markdown(p: dict[str, Any]) -> str:
             f"| $\\kappa$ | {_pct(r.get('kappa'))} | {meaning['kappa']} |",
             f"| $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} | {meaning['rho_star']} |",
             "",
+            "> 表中高低采用本工具参考区间，不是同业比较。",
+            "",
         ]
+        synthesis = (p.get("synthesis") or "").strip()
+        if synthesis:
+            lines += ["## 综合判断", "", synthesis, ""]
     else:
         lines += [
             "**无法还原（输入不全）** — 核对器已拦截或缺 $S_{\\mathrm{nr}}$ / $C$ 等必要字段；见「待人工」。",

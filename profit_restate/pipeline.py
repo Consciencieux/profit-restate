@@ -5,9 +5,11 @@ from __future__ import annotations
 from typing import Any
 
 from profit_restate.agent.loop import run_agent_loop
+from profit_restate.agent.synthesis import synthesis_facts, write_synthesis
 from profit_restate.checker import (
     check_pipeline,
     decide_amortization,
+    item_name,
     pending_from_checker_dict,
 )
 from profit_restate.restate import restate
@@ -92,6 +94,21 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
         restate=rest_dict,
         pending_human=pending_from_checker_dict(checker_dict),
     )
+    synthesis = None
+    if rest_dict and rest_dict.get("P_star") is not None:
+        facts = synthesis_facts(
+            code=code,
+            year=year,
+            name=name,
+            totals=totals.to_dict(),
+            restate=rest_dict,
+            pending_names=[
+                item_name(i)
+                for i in pending_from_checker_dict(checker_dict)
+                if item_name(i)
+            ],
+        )
+        synthesis = write_synthesis(facts)
 
     payload: dict[str, Any] = {
         "code": code,
@@ -104,6 +121,7 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
         "restate": rest_dict,
         "citations": footnote.get("citations") or [],
         "reference_opinion": reference_opinion,
+        "synthesis": synthesis,
     }
     md, js = export_workpaper(payload)
     payload["workpaper_md"] = str(md)
