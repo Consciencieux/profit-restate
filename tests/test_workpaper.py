@@ -56,7 +56,10 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "东方财富利润表" in md
     assert "eastmoney_tabular" not in md
     assert "## 盈利质量审查" in md
-    assert md.index("## 待人工") < md.index("## 盈利质量审查")
+    assert md.index("## 待人工核验") < md.index("## 盈利质量审查")
+    assert "## 调整前" in md
+    assert "不经模型" not in md
+    assert "2023年报" in md
     assert "研发投入很高" in md
     assert "两项调整后仍为亏损" in md
     assert "## 指标说明" not in md
@@ -92,7 +95,7 @@ def test_fallback_synthesis_uses_table_bands():
     assert "当期消化" in table
     assert "试算" in table
     text = fallback_synthesis(facts)
-    assert "安路科技（688107）2023" in text
+    assert "安路科技（688107）2023年报" in text
     assert "两项调整后仍为亏损" in text
     assert "还原利润" in text
     assert "未资本化" in text

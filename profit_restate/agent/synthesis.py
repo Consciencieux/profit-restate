@@ -87,7 +87,7 @@ def synthesis_facts(
     totals = totals or {}
     fn = footnote or {}
     label = (name or "").strip()
-    title = f"{label}（{code}）{year}" if label and label != str(code) else f"{code} {year}"
+    title = f"{label}（{code}）{year}年报" if label and label != str(code) else f"{code} {year}年报"
     p = restate.get("P")
     if p is None:
         p = totals.get("P")

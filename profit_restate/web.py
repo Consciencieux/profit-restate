@@ -64,7 +64,7 @@ def _summary_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "名称": payload.get("name"),
         "核对是否阻断": blocked_from_checker_dict(checker),
         "结论已核对": conclusion_verified_from_checker_dict(checker),
-        "待人工项": [item_name(i) for i in pending_from_checker_dict(checker)],
+        "待人工核验": [item_name(i) for i in pending_from_checker_dict(checker)],
         **_indicator_how_to_read(rest, payload.get("totals")),
         "结果说明文件": payload.get("workpaper_md"),
         "结果数据文件": payload.get("workpaper_json"),
@@ -93,7 +93,7 @@ def _summary_from_files(
                 {
                     "核对是否阻断": blocked_from_checker_dict(checker),
                     "结论已核对": conclusion_verified_from_checker_dict(checker),
-                    "待人工项": [item_name(i) for i in pending],
+                    "待人工核验": [item_name(i) for i in pending],
                     **_indicator_how_to_read(rest, data.get("totals")),
                     "综合判断": data.get("synthesis"),
                     "盈利质量审查": data.get("quality_review"),
@@ -304,7 +304,7 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
                 {
                     "核对是否阻断": blocked_from_checker_dict(checker),
                     "结论已核对": conclusion_verified_from_checker_dict(checker),
-                    "待人工项": [item_name(i) for i in pending],
+                    "待人工核验": [item_name(i) for i in pending],
                     **_indicator_how_to_read(rest, data.get("totals")),
                     "综合判断": data.get("synthesis"),
                     "盈利质量审查": data.get("quality_review"),

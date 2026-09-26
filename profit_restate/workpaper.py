@@ -19,8 +19,8 @@ def _issuer_heading(name: object, code: object, year: object) -> str:
     code_s = str(code).strip()
     name_s = str(name or "").strip()
     if not name_s or name_s == code_s:
-        return f"{code_s} {year}"
-    return f"{name_s}（{code_s}）{year}"
+        return f"{code_s} {year}年报"
+    return f"{name_s}（{code_s}）{year}年报"
 
 
 def export_workpaper(payload: dict[str, Any]) -> tuple[Path, Path]:
@@ -165,7 +165,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
         "",
         f"- 数据来源（合计）：{_source_label(t.get('source'))}",
         "",
-        "## 调整前（直读，不经模型）",
+        "## 调整前",
         "",
         "| 字段 | 万元 |",
         "| --- | ---: |",
@@ -239,14 +239,14 @@ def _to_markdown(p: dict[str, Any]) -> str:
             lines += ["### 综合判断", "", "已还原指标，但综合判断未生成。", ""]
     else:
         lines += [
-            "**无法还原（输入不全）** — 核对器已拦截或缺 $S_{\\mathrm{nr}}$ / $C$ 等必要字段；见「待人工」。",
+            "**无法还原（输入不全）** — 核对器已拦截或缺必要字段；见「待人工核验」。",
             "",
         ]
 
     lines += ["## 项目级补助", ""]
     projects = f.get("grant_projects") or []
     if not projects:
-        lines.append("附注未单列项目级清单（或未抽出）→ **待人工**。")
+        lines.append("附注未单列项目级清单（或未抽出）→ **待人工核验**。")
     else:
         lines.append("| 项目 | 金额（万元） | 页码 |")
         lines.append("| --- | ---: | --- |")
@@ -271,7 +271,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
         for cite in cites:
             lines.append(f"- {cite}")
 
-    lines += ["", "## 待人工", ""]
+    lines += ["", "## 待人工核验", ""]
     if not pending:
         lines.append("（无）")
     else:
