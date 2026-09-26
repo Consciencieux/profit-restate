@@ -112,7 +112,7 @@ def list_hint_text(count: int | None = None) -> str:
     n = len(list_out_choices()) if count is None else count
     if n == 0:
         return "还没有结果。分析完成后会列在这里。"
-    return f"共 {n} 套结果。在列表中选中即可打开；同一项再点一次「删除所选结果」才会删掉。"
+    return f"共 {n} 套结果。选中一项即可打开并写回代码和年份。"
 
 
 def delete_result_pair(stem: str) -> list[str]:

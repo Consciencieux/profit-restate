@@ -147,7 +147,8 @@ def test_overwrite_and_two_step_delete(tmp_path, monkeypatch):
     msg, pending, removed = plan_or_delete("688696_2023_workpaper", pending)
     assert "已删除" in msg and pending is None and removed
     assert list_hint_text(0) == "还没有结果。分析完成后会列在这里。"
-    assert "选中即可打开" in list_hint_text(2)
+    assert "选中一项即可打开" in list_hint_text(2)
+    assert "删除所选结果" not in list_hint_text(2)
     assert _status_line("请填写证券代码。") == "请填写证券代码。"
     assert _status_line("【配置】未配置 OPENAI_API_KEY") == "【配置】未配置 OPENAI_API_KEY"
     assert _status_line("boom") == "出错：boom"
@@ -168,3 +169,23 @@ def test_run_progress_covers_status_only():
     assert run_fn.show_progress == "full"
     assert run_fn.show_progress_on is not None
     assert [c.elem_id for c in run_fn.show_progress_on] == ["run-status"]
+
+    labels = [
+        getattr(block, "value", None)
+        for block in demo.blocks.values()
+    ]
+    assert "开始分析" in labels
+    assert "删除所选结果" in labels
+    assert "查看已有结果" not in labels
+    assert "打开所选结果" not in labels
+
+    busy_fns = [
+        fn
+        for fn in demo.fns.values()
+        if getattr(fn, "fn", None) is not None
+        and getattr(fn.fn, "__name__", "") == "_busy_ui"
+    ]
+    assert len(busy_fns) == 1
+    busy_out_ids = [getattr(c, "elem_id", None) for c in busy_fns[0].outputs]
+    assert "saved-results" in busy_out_ids
+    assert "run-status" in busy_out_ids

@@ -22,7 +22,6 @@ from profit_restate.web.results import (
     parse_inputs,
     paths_for_stem,
     plan_or_delete,
-    result_paths,
     result_stem,
     status_line,
 )
@@ -44,7 +43,7 @@ _STATUS_SLOT = 4
 _BUSY_STATUS = (
     "正在分析…请稍候。"
     "点「取消排队」可取消尚未开始的任务；已经开始的下载或抽取可能仍会跑完。"
-    "完成前不能打开或删除结果。"
+    "完成前不能改列表、也不能删除。"
 )
 
 # Gradio 把已用时间和 ETA 写在同一串（如 47.5/0.0s）；无分步进度时 ETA 恒为 0，整行不显示。
@@ -172,44 +171,6 @@ def do_run(
         return _error_outputs(str(exc)) + (gr.update(),)
 
 
-def do_show(code: str, year: Any) -> tuple[Any, ...]:
-    """Load existing result by code/year; fast path — should not share run queue."""
-    try:
-        code_s, year_i, err = parse_inputs(code, year)
-        if err:
-            if err in ("请填写证券代码。", "请填写有效年份。"):
-                return _error_outputs(
-                    "请填写证券代码和年份后再点「查看已有结果」，"
-                    "或直接在下方列表中点选一套结果。"
-                )
-            return _error_outputs(err)
-        assert code_s is not None and year_i is not None
-
-        md_path, js_path = result_paths(code_s, year_i)
-        if not md_path.is_file():
-            return _error_outputs(
-                f"未找到已有结果说明：{md_path.name}。"
-                "请先「开始分析」，或从下方列表中点选。"
-            )
-
-        md = md_path.read_text(encoding="utf-8")
-        summary = summary_markdown(summary_from_files(code_s, year_i, md_path, js_path))
-        dl_md, dl_json = _download_updates(md_path, js_path)
-        return _filled_view(
-            summary=summary,
-            md=md,
-            dl_md=dl_md,
-            dl_json=dl_json,
-            status=f"已打开本地结果：{md_path.name}",
-            list_value=result_stem(code_s, year_i),
-            code=code_s,
-            year=year_i,
-            sync_inputs=True,
-        )
-    except Exception as exc:  # noqa: BLE001
-        return _error_outputs(str(exc))
-
-
 def do_refresh_list() -> tuple[Any, Any]:
     import gradio as gr
 
@@ -308,12 +269,6 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
         return _error_outputs(str(exc))
 
 
-def do_open_button(filename: str | None) -> tuple[Any, ...]:
-    if not normalize_result_stem(filename):
-        return _error_outputs("请先在列表中选择一套结果。")
-    return do_open_selected(filename)
-
-
 def do_delete_selected(
     filename: str | None, pending: str | None
 ) -> tuple[Any, ...]:
@@ -347,34 +302,36 @@ def do_delete_selected(
 def _busy_ui() -> tuple[Any, ...]:
     import gradio as gr
 
+    lock = gr.update(interactive=False)
     return (
         _BUSY_STATUS,
-        gr.update(interactive=False),
-        gr.update(interactive=False),
-        gr.update(interactive=False),
-        gr.update(interactive=False),
-        gr.update(interactive=True),
-        gr.update(interactive=False),
-        gr.update(interactive=False),
-        gr.update(interactive=False),
-        gr.update(interactive=False),
+        lock,  # btn_run
+        gr.update(interactive=True),  # btn_cancel
+        lock,  # btn_refresh
+        lock,  # btn_delete
+        lock,  # file_list
+        lock,  # code
+        lock,  # year
+        lock,  # force_fetch
+        lock,  # allow_overwrite
     )
 
 
 def _idle_ui(status_msg: str | None = None) -> tuple[Any, ...]:
     import gradio as gr
 
+    unlock = gr.update(interactive=True)
     return (
-        status_msg or "空闲。可开始分析，或从下方列表打开已有结果。",
-        gr.update(interactive=True),
-        gr.update(interactive=True),
-        gr.update(interactive=True),
-        gr.update(interactive=True),
-        gr.update(interactive=False),
-        gr.update(interactive=True),
-        gr.update(interactive=True),
-        gr.update(interactive=True),
-        gr.update(interactive=True),
+        status_msg or "空闲。可开始分析，或在「本地已有结果」中选中打开。",
+        unlock,  # btn_run
+        gr.update(interactive=False),  # btn_cancel
+        unlock,  # btn_refresh
+        unlock,  # btn_delete
+        unlock,  # file_list
+        unlock,  # code
+        unlock,  # year
+        unlock,  # force_fetch
+        unlock,  # allow_overwrite
     )
 
 
@@ -387,9 +344,7 @@ def _wire_events(
     allow_overwrite,
     btn_run,
     btn_cancel,
-    btn_show,
     btn_refresh,
-    btn_open,
     btn_delete,
     summary,
     workpaper,
@@ -413,10 +368,10 @@ def _wire_events(
     control_outputs = [
         status,
         btn_run,
-        btn_show,
-        btn_open,
-        btn_delete,
         btn_cancel,
+        btn_refresh,
+        btn_delete,
+        file_list,
         code,
         year,
         force_fetch,
@@ -460,13 +415,6 @@ def _wire_events(
         show_progress="hidden",
     )
 
-    btn_show.click(
-        fn=do_show,
-        inputs=[code, year],
-        outputs=view_outputs,
-        queue=False,
-        show_progress="hidden",
-    )
     btn_refresh.click(
         fn=do_refresh_list,
         inputs=None,
@@ -476,13 +424,6 @@ def _wire_events(
     )
     file_list.change(
         fn=do_open_selected,
-        inputs=[file_list],
-        outputs=view_outputs,
-        queue=False,
-        show_progress="hidden",
-    )
-    btn_open.click(
-        fn=do_open_button,
         inputs=[file_list],
         outputs=view_outputs,
         queue=False,
@@ -511,33 +452,33 @@ def build_app():
                 """
 - 「开始分析」可能较久（首次下载年报时尤其如此）。进度只显示在「当前状态」；请勿重复点击。
 - 已有同一代码和年份的结果时，须勾选「允许覆盖已有结果」才会重跑。
-- 下方列表选中即可打开，并写回上面的代码和年份。删除须对同一项点两次。
-- 「取消排队」只取消还没开始的任务。
+- 打开已有结果：只在「本地已有结果」里选中一项。分析进行中不能改列表、也不能删除。
+- 「取消排队」只取消还没开始的任务。删除须对同一项点两次。
                 """.strip()
             )
 
         status = gr.Textbox(
             label="当前状态",
-            value="空闲。可开始分析，或从下方列表打开已有结果。",
+            value="空闲。可开始分析，或在「本地已有结果」中选中打开。",
             interactive=False,
             lines=2,
             elem_id="run-status",
         )
 
+        gr.Markdown("### 开始分析")
         with gr.Row():
             code = gr.Textbox(label="证券代码", placeholder="例如 688696", scale=2)
             year = gr.Number(label="年份", value=None, precision=0, scale=1)
-            force_fetch = gr.Checkbox(label="强制重新下载年报", value=False, scale=1)
-            allow_overwrite = gr.Checkbox(label="允许覆盖已有结果", value=False, scale=1)
-
+        with gr.Row():
+            force_fetch = gr.Checkbox(label="强制重新下载年报", value=False)
+            allow_overwrite = gr.Checkbox(label="允许覆盖已有结果", value=False)
         with gr.Row():
             btn_run = gr.Button("开始分析", variant="primary")
             btn_cancel = gr.Button("取消排队", variant="stop", interactive=False)
-            btn_show = gr.Button("查看已有结果")
 
+        gr.Markdown("### 当前结果")
         summary = gr.Markdown(label="结果摘要")
         workpaper = gr.Markdown(label="完整结果说明")
-
         with gr.Row():
             dl_md = gr.DownloadButton(
                 label="下载结果说明（.md）", value=_NO_FILE, interactive=False
@@ -548,16 +489,18 @@ def build_app():
 
         gr.Markdown("### 本地已有结果")
         list_hint = gr.Markdown(list_hint_text())
-        file_list = gr.Dropdown(
-            label="已有结果（公司 / 年份 + 修改时间）",
-            choices=list_out_choices(),
-            value=None,
-            interactive=True,
-        )
         with gr.Row():
-            btn_refresh = gr.Button("刷新列表")
-            btn_open = gr.Button("打开所选结果")
-            btn_delete = gr.Button("删除所选结果", variant="stop")
+            file_list = gr.Dropdown(
+                label="已有结果（公司 / 年份 + 修改时间）",
+                choices=list_out_choices(),
+                value=None,
+                interactive=True,
+                scale=4,
+                elem_id="saved-results",
+            )
+            btn_refresh = gr.Button("刷新列表", scale=1)
+        gr.Markdown("同一项须再点一次「删除所选结果」才会删掉。")
+        btn_delete = gr.Button("删除所选结果", variant="stop")
 
         _wire_events(
             status=status,
@@ -567,9 +510,7 @@ def build_app():
             allow_overwrite=allow_overwrite,
             btn_run=btn_run,
             btn_cancel=btn_cancel,
-            btn_show=btn_show,
             btn_refresh=btn_refresh,
-            btn_open=btn_open,
             btn_delete=btn_delete,
             summary=summary,
             workpaper=workpaper,
