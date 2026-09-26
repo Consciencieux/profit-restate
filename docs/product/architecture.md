@@ -17,7 +17,7 @@ profit-restate/
 ├── pyproject.toml            # 包名 profit-restate、入口 CLI / 网页（optional web）
 ├── uv.lock                   # uv 依赖锁定
 ├── .env.example              # 必填 API 密钥模板（复制为 .env，勿提交）
-├── .gitignore                # 忽略 .venv、.env、data/cache、data/raw、out 等
+├── .gitignore                # 忽略 .venv、.env、data/cache、out 等
 │
 ├── profit_restate/           # 主包
 │   ├── __init__.py           # 包版本
@@ -32,12 +32,12 @@ profit-restate/
 │   ├── sources/              # 数据源适配
 │   │   ├── fetch.py          # 巨潮年报下载与本地缓存
 │   │   ├── pdf.py            # 按页抽取年报文字
-│   │   └── xbrl.py           # 读取利润/收入/费用化研发合计（当前优先东财表格，非标准 XBRL）
+│   │   └── totals.py         # 读取利润/收入/费用化研发合计（东财表格 + 年报正文，非标准 XBRL）
 │   ├── tools/                # 供智能体调用的工具
 │   │   ├── locate.py         # 按关键词定位附注页码
 │   │   └── table.py          # 按页读回文字并就近取金额
 │   └── agent/
-│       └── loop.py           # 要求配置密钥，由模型选用工具抽取；不自动固定办法回退
+│       └── loop.py           # 附注智能体主路径（须密钥；无退路函数）
 │
 ├── docs/
 │   ├── README.md             # 文档地图（根 README / product / engineering 分工）
@@ -48,13 +48,12 @@ profit-restate/
 │   └── engineering/
 │       └── README.md         # 工程文档入口（模块与数据源摘要；单篇待补）
 │
-├── tests/                    # pytest 用例目录（当前尚无源文件，选定样本后补金标准）
+├── tests/                    # 金标准待补（仅 README 占位，尚无用例）
 │
 ├── data/                     # 运行期数据（目录可存在；内容多不入库）
-│   ├── cache/                # 年报 PDF、.pages.json 等缓存 —— 不入库
-│   └── raw/                  # 预留 —— 不入库
+│   └── cache/                # 年报 PDF、.pages.json 等缓存 —— 不入库
 │
 └── out/                      # 底稿输出 <CODE>_<YEAR>_workpaper.{md,json} —— 不入库
 ```
 
-`.venv/`、`.pytest_cache/`、`__pycache__/`、真实 `.env` 为本地环境或缓存，故不列入上方树。`data/cache/`、`data/raw/`、`out/` 由程序写入，已在 `.gitignore` 中排除。
+`.venv/`、`.pytest_cache/`、`__pycache__/`、真实 `.env` 为本地环境或缓存，故不列入上方树。`data/cache/`、`out/` 由程序写入，已在 `.gitignore` 中排除。

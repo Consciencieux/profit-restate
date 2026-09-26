@@ -185,50 +185,6 @@ def _dispatch(pages: list[dict], name: str, args: dict) -> Any:
     return {"ok": False, "error": f"unknown tool {name}"}
 
 
-def deterministic_footnote_extract(pages: list[dict]) -> dict:
-    """Explicit no-LLM path for CI / offline verification; not an agent fallback."""
-    nr_pages = [h["page"] for h in locate.locate_pages(pages, "non_recurring").get("hits", [])]
-    rd_pages = [h["page"] for h in locate.locate_pages(pages, "rd_input").get("hits", [])]
-    gg_pages = [h["page"] for h in locate.locate_pages(pages, "gov_grant").get("hits", [])]
-
-    snr = table.find_non_recurring_grant(pages, nr_pages or None)
-    rd = table.find_rd_capitalization(pages, rd_pages or None)
-    pl = table.find_pl_grant_total(pages, gg_pages or None)
-
-    footnote: dict = {
-        "S_nr_yuan": snr.get("S_nr_yuan"),
-        "S_nr_page": snr.get("page"),
-        "C_yuan": rd.get("C_yuan"),
-        "C_page": rd.get("page"),
-        "A_yuan": None,
-        "A_page": None,
-        "pl_grant_total_yuan": pl.get("pl_grant_total_yuan"),
-        "pl_grant_page": pl.get("page"),
-        "deferred_transfer_yuan": pl.get("asset_related_yuan"),
-        "deferred_page": pl.get("page"),
-        "policy_text": rd.get("kappa_line") or "",
-        "inquiry_text": "无",
-        "grant_projects": [],
-        "citations": [],
-        "notes": "deterministic extract (explicit CI/offline verification only)",
-    }
-    if snr.get("ok"):
-        footnote["citations"].append(
-            f"非经常补助 S_nr={snr['S_nr_yuan']} @ p.{snr['page']}"
-        )
-    if rd.get("ok"):
-        footnote["citations"].append(
-            f"资本化 C={rd.get('C_yuan')} @ p.{rd.get('page')}"
-        )
-    if pl.get("ok"):
-        footnote["citations"].append(
-            f"计入损益补助合计={pl.get('pl_grant_total_yuan')} @ p.{pl.get('page')}"
-        )
-    if not footnote["grant_projects"]:
-        footnote["notes"] += "；附注未单列项目级清单（或未抽出）"
-    return footnote
-
-
 def _raise_api_error(response: httpx.Response) -> None:
     """Raise a user-facing Chinese error for an unsuccessful model request."""
     if response.status_code in {401, 403}:
@@ -261,7 +217,7 @@ def run_agent_loop(
     totals_prefill: dict,
     max_steps: int = 16,
 ) -> dict:
-    """Return footnote fields; the agent path requires a configured API key."""
+    """返回附注字段。主路径须已配置接口密钥；失败时抛错，不退回关键词抽取。"""
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError(
@@ -311,7 +267,7 @@ def run_agent_loop(
                 msg = r.json()["choices"][0]["message"]
             except (ValueError, KeyError, IndexError, TypeError) as exc:
                 raise RuntimeError(
-                    "智能体未完成提交：接口返回格式异常，未使用确定性回退。"
+                    "智能体未完成提交：接口返回格式异常；不会退回关键词抽取。"
                     "请检查模型和 .env 配置后重试。"
                 ) from exc
             messages.append(msg)
@@ -341,6 +297,6 @@ def run_agent_loop(
     if submitted is None:
         raise RuntimeError(
             "智能体未完成提交：模型循环结束前没有调用 "
-            "submit_footnote_fields；未使用确定性回退。请检查模型和 .env 配置后重试。"
+            "submit_footnote_fields；不会退回关键词抽取。请检查模型和 .env 配置后重试。"
         )
     return _normalize_footnote(submitted)

@@ -43,7 +43,7 @@ def check_pipeline(
     """
     Rules:
     - Missing required totals → block
-    - S_nr missing → pending_human (or block if no fallback)
+    - S_nr missing → pending_human
     - P&L grant total vs S_nr differ → pending_human note, NOT force-equal
     - Project-level grant list absent → pending_human
     - A missing when C>0 → pending_human, A defaults to 0 for trial calc only

@@ -5,14 +5,13 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from pathlib import Path
 
 from profit_restate.paths import OUT
 from profit_restate.pipeline import run
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="profit-restate", description="Profit restate prototype CLI")
+    parser = argparse.ArgumentParser(prog="profit-restate", description="Profit restate local CLI (agent extract requires API key)")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_run = sub.add_parser("run", help="Fetch, extract, restate, export workpaper")

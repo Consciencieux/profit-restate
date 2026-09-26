@@ -1,6 +1,6 @@
 # profit-restate
 
-科创企业政府补助与研发资本化的**利润还原**最小原型。
+科创企业政府补助与研发资本化的**利润还原**实现：主路径为须配置接口密钥的智能体附注抽取，经程序核对与固定步骤调整后导出一页底稿。
 
 - 方案书：[Gitee](https://gitee.com/Hackintosh_HD/gonghang-cup) · [GitHub](https://github.com/Consciencieux/gonghang-cup)
 - 演示样本：待补（公司列表为空，待重新选定后再写入用例）
@@ -9,6 +9,8 @@
 
 ## 快速开始
 
+附注抽取**必须**配置接口密钥；命令行与本地网页都是本地调用方式，无密钥时不会改走关键词取数。
+
 ```bash
 uv sync --python 3.12 --extra dev
 cp .env.example .env          # 必须；填写 OPENAI_API_KEY 后才能运行智能体抽取
@@ -16,9 +18,9 @@ cp .env.example .env          # 必须；填写 OPENAI_API_KEY 后才能运行�
 uv run pytest -q              # 当前无金标准用例测试
 ```
 
-运行前必须在 `.env` 中填写 `OPENAI_API_KEY`；如使用 OpenAI 兼容接口，还需配置对应的 `OPENAI_BASE_URL`。
+运行前必须在 `.env` 中填写 `OPENAI_API_KEY`；如使用 OpenAI 兼容接口，还需配置对应的 `OPENAI_BASE_URL`。未配置或认证失败（如 401）时会提示填密钥并结束。
 
-本地网页演示（可选依赖，不装不影响命令行）：
+本地网页演示（可选依赖；与命令行调用同一条主路径）：
 
 ```bash
 uv sync --extra web

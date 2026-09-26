@@ -1,5 +1,7 @@
-"""Direct-read of standard totals: try XBRL, else deterministic statement parse.
+"""Direct-read of three statement totals: P (利润总额), R (营业收入), E (费用化研发).
 
+Prefer Eastmoney income-sheet API for P/R; fall back to deterministic parse of
+annual-report page text. E always comes from report text. Not standard XBRL.
 Never pass these fields through the model.
 """
 
@@ -21,7 +23,7 @@ class Totals:
     P: float | None = None  # 利润总额 元
     R: float | None = None  # 营业收入 元
     E: float | None = None  # 费用化研发 元
-    source: str = "unset"  # xbrl | statement_parse | mixed
+    source: str = "unset"  # eastmoney_tabular | statement_parse | mixed
     notes: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -32,14 +34,14 @@ class Totals:
 
 def read_totals(code: str, year: int, pdf_path) -> Totals:
     totals = Totals(code=code, year=year, notes=[])
-    xbrl = _try_eastmoney_income(code, year)
-    if xbrl:
-        totals.P = xbrl.get("TOTAL_PROFIT")
-        totals.R = xbrl.get("TOTAL_OPERATE_INCOME")
+    em_row = _try_eastmoney_income(code, year)
+    if em_row:
+        totals.P = em_row.get("TOTAL_PROFIT")
+        totals.R = em_row.get("TOTAL_OPERATE_INCOME")
         # Eastmoney income sheet usually has no R&D expense line; E from PDF.
         totals.source = "eastmoney_tabular"
         totals.notes.append(
-            "P/R from Eastmoney income API (tabular disclosure stand-in; not raw XBRL instance)."
+            "P/R from Eastmoney income API (tabular disclosure; not XBRL instance)."
         )
     else:
         totals.notes.append("Eastmoney income API unavailable; will parse PDF statement.")

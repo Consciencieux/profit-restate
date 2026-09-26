@@ -5,7 +5,7 @@
 ## 环境
 
 - **uv** + Python **3.12**（`<3.14`）
-- 密钥：`.env.example` → `.env`（勿提交）
+- 密钥：`.env.example` → `.env`（勿提交）；运行智能体抽取必须填写，无密钥不会退回关键词取数
 
 ```bash
 uv sync --python 3.12 --extra dev

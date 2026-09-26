@@ -18,8 +18,8 @@
 
 ## 与方案书架构的对齐（摘要）
 
-1. 合计直读，不经模型（本仓文件：`sources/xbrl.py`；来源字段 `eastmoney_tabular` 须在底稿标明）。
-2. Agent 只编排附注层工具；页码来自工具。
+1. 合计直读，不经模型（本仓文件：`sources/totals.py`；东财表格 + 年报正文，非标准 XBRL；来源字段 `eastmoney_tabular` 须在底稿标明）。
+2. Agent 只编排附注层工具；页码来自工具。须配置接口密钥；无密钥 / 失败直接报错，不退回关键词或确定性抽取（该退路函数已删除）。
 3. 核对是代码闸门；两套补助口径并列不凑平。
 4. 还原公式照抄方案书 `main.tex`（`restate.py`）。
 5. $C$ 来自研发投入表 / 附注，不是合计直读字段。
@@ -30,7 +30,7 @@
 | --- | --- | --- |
 | （本文） | 现用 | 工程文档入口与边界摘要 |
 | `architecture.md` | 待补 | 本仓模块图与数据流 |
-| `data-sources.md` | 待补 | PDF / 表格直读 / XBRL 缺口 |
+| `data-sources.md` | 待补 | PDF / 东财表格直读 / 真 XBRL 缺口 |
 | `testing.md` | 待补 | 金标准与回归策略 |
 
 安装与命令见根 [README](../../README.md) 与 [CONTRIBUTING](../../CONTRIBUTING.md)。

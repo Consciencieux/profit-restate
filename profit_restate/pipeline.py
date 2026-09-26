@@ -9,11 +9,8 @@ from profit_restate.checker import check_pipeline
 from profit_restate.restate import restate
 from profit_restate.sources.fetch import fetch_annual_report
 from profit_restate.sources.pdf import extract_pages
-from profit_restate.sources.xbrl import read_totals
+from profit_restate.sources.totals import read_totals
 from profit_restate.workpaper import export_workpaper
-
-# 公司名称表为空：此前 AI 随手指定的样本已废弃，待重新选定后再填入。
-NAMES: dict[str, str] = {}
 
 
 def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
@@ -76,7 +73,7 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "code": code,
         "year": year,
-        "name": NAMES.get(code, code),
+        "name": code,  # 无公司名表时底稿用证券代码
         "pdf": str(pdf),
         "totals": totals.to_dict(),
         "footnote": footnote,

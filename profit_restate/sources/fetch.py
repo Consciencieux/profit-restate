@@ -10,9 +10,6 @@ import httpx
 
 from profit_restate.paths import CACHE
 
-# Known direct adjunct URLs (cninfo). 当前为空：待重新选定样本后再填入。
-KNOWN_PDFS: dict[tuple[str, int], str] = {}
-
 UA = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
@@ -29,12 +26,10 @@ def fetch_annual_report(code: str, year: int, *, force: bool = False) -> Path:
     if dest.exists() and dest.stat().st_size > 100_000 and not force:
         return dest
 
-    url = KNOWN_PDFS.get((code, year))
-    if url is None:
-        url = _discover_cninfo_pdf(code, year)
+    url = _discover_cninfo_pdf(code, year)
     if not url:
         raise FileNotFoundError(
-            f"No PDF URL for {code} {year}. Add to KNOWN_PDFS or check cninfo."
+            f"No PDF URL for {code} {year}. cninfo discovery returned nothing."
         )
 
     headers = {"User-Agent": UA, "Referer": "https://www.cninfo.com.cn/"}
