@@ -30,6 +30,20 @@ def cache_pdf_path(code: str, year: int) -> Path:
     return CACHE / f"{code}_{year}.pdf"
 
 
+def cached_issuer_short_name(code: str, year: int) -> str:
+    """读本地 meta 里缓存的简称；没有则空字符串。"""
+    meta = CACHE / f"{code}_{year}.meta.json"
+    if not meta.is_file():
+        return ""
+    try:
+        data = json.loads(meta.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return ""
+    if not isinstance(data, dict):
+        return ""
+    return str(data.get("name") or data.get("zwjc") or "").strip()
+
+
 def _cache_hint(code: str, year: int) -> str:
     return f"可将年报 PDF 放到 data/cache/{code}_{year}.pdf 后重试。"
 
@@ -53,10 +67,17 @@ def fetch_annual_report(code: str, year: int, *, force: bool = False) -> Path:
             f"【数据源】年报下载失败（{code} {year}）：无法获取 PDF。"
         ) from exc
 
+    short_name = lookup_issuer_short_name(code)
     meta = CACHE / f"{code}_{year}.meta.json"
     meta.write_text(
         json.dumps(
-            {"code": code, "year": year, "url": url, "bytes": dest.stat().st_size},
+            {
+                "code": code,
+                "year": year,
+                "name": short_name,
+                "url": url,
+                "bytes": dest.stat().st_size,
+            },
             ensure_ascii=False,
             indent=2,
         ),
@@ -162,6 +183,16 @@ def _resolve_cninfo_stock(
     finally:
         if owns_client:
             client.close()
+
+
+def lookup_issuer_short_name(
+    code: str, *, client: httpx.Client | None = None
+) -> str:
+    """从巨潮解析证券简称（zwjc）；查不到则返回空字符串。"""
+    stock = _resolve_cninfo_stock(code, client=client)
+    if not stock:
+        return ""
+    return str(stock.get("zwjc") or "").strip()
 
 
 def _not_found_resolution_error(code: str, year: int) -> FileNotFoundError:

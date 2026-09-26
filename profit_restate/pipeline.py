@@ -7,7 +7,11 @@ from typing import Any
 from profit_restate.agent.loop import run_agent_loop
 from profit_restate.checker import check_pipeline, pending_from_checker_dict
 from profit_restate.restate import restate
-from profit_restate.sources.fetch import fetch_annual_report
+from profit_restate.sources.fetch import (
+    cached_issuer_short_name,
+    fetch_annual_report,
+    lookup_issuer_short_name,
+)
 from profit_restate.sources.pdf import extract_pages
 from profit_restate.sources.totals import read_totals
 from profit_restate.reference_opinion import build_reference_opinion
@@ -16,6 +20,8 @@ from profit_restate.workpaper import export_workpaper
 
 def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
     pdf = fetch_annual_report(code, year, force=force_fetch)
+    # 优先用下载时写入的 meta 简称；没有则再查一次巨潮
+    name = cached_issuer_short_name(code, year) or lookup_issuer_short_name(code) or code
     pages = extract_pages(pdf)
     totals = read_totals(code, year, pdf)
 
@@ -51,6 +57,9 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
 
     rest = None
     if restate_ok and not report.blocked:
+        # restate_ok 已保证下列字段非空；此处再断言一次，方便类型检查
+        assert totals.P is not None and totals.R is not None and totals.E is not None
+        assert s_nr is not None and c is not None
         rest = restate(
             P=float(totals.P),
             S_nr=float(s_nr),
@@ -64,7 +73,7 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
     reference_opinion = build_reference_opinion(
         code=code,
         year=year,
-        name=code,
+        name=name,
         totals=totals.to_dict(),
         footnote=footnote,
         checker=checker_dict,
@@ -75,7 +84,7 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "code": code,
         "year": year,
-        "name": code,  # 无公司名表时底稿用证券代码
+        "name": name,
         "pdf": str(pdf),
         "totals": totals.to_dict(),
         "footnote": footnote,

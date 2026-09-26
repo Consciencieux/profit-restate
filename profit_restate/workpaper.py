@@ -15,6 +15,15 @@ from profit_restate.checker import (
 from profit_restate.paths import OUT, wan_round, yuan_to_wan
 
 
+def _issuer_heading(name: object, code: object, year: object) -> str:
+    """公司名与代码并排；无真实公司名（空或与代码相同）时只写代码，避免 300328（300328）。"""
+    code_s = str(code).strip()
+    name_s = str(name or "").strip()
+    if not name_s or name_s == code_s:
+        return f"{code_s} {year}"
+    return f"{name_s}（{code_s}）{year}"
+
+
 def export_workpaper(payload: dict[str, Any]) -> tuple[Path, Path]:
     code = payload["code"]
     year = payload["year"]
@@ -59,7 +68,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
         layer_note = ""
 
     lines = [
-        f"# 科创企业盈利质量审查底稿 · {p.get('name', '')}（{p['code']}）{p['year']}",
+        f"# 科创企业盈利质量审查底稿 · {_issuer_heading(p.get('name'), p['code'], p['year'])}",
         "",
         f"- 数据来源（合计）：`{t.get('source')}`",
         f"- 分层口径：`{layer}`{layer_note}",

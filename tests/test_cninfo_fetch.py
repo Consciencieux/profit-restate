@@ -9,6 +9,7 @@ from profit_restate.sources.fetch import (
     _column_plate_for,
     _discover_cninfo_pdf,
     _resolve_cninfo_stock,
+    lookup_issuer_short_name,
 )
 
 
@@ -201,3 +202,39 @@ def test_discover_found_but_no_report_raises():
     assert "极米科技" in msg
     assert "2099" in msg
     assert "未检索到" in msg
+
+
+def test_lookup_issuer_short_name_returns_zwjc():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "topSearch" in str(request.url):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "code": "300328",
+                        "orgId": "9900022217",
+                        "type": "shj",
+                        "zwjc": "宜安科技",
+                    }
+                ],
+            )
+        return httpx.Response(500, text="unexpected")
+
+    client = httpx.Client(transport=_transport(handler))
+    assert lookup_issuer_short_name("300328", client=client) == "宜安科技"
+
+
+def test_lookup_issuer_short_name_unknown_empty():
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "topSearch" in url:
+            return httpx.Response(200, json=[])
+        if url.endswith(".json"):
+            if "sse_stock" in url:
+                return httpx.Response(404)
+            return httpx.Response(200, json={"stockList": []})
+        return httpx.Response(500, text="unexpected")
+
+    client = httpx.Client(transport=_transport(handler))
+    assert lookup_issuer_short_name("836475", client=client) == ""
+

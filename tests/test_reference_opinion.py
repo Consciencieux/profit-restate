@@ -121,3 +121,22 @@ def test_withheld_with_chinese_blocked_key():
         restate=rest,
     )
     assert out["status"] == "withheld"
+
+
+def test_ready_when_name_is_code_avoids_duplicate():
+    rest = _complete_restate()
+    out = build_reference_opinion(
+        code="300328",
+        year=2023,
+        name="300328",
+        totals={"P": rest["P"], "R": rest["R"], "E": rest["E"]},
+        footnote={},
+        checker={"blocked": False, "pending_human": []},
+        restate=rest,
+        pending_human=[],
+    )
+    assert out["status"] == "ready"
+    text = out["text"]
+    assert "300328（300328）" not in text
+    assert "对300328 2023年" in text
+

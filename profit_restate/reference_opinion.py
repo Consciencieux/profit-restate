@@ -75,8 +75,12 @@ def build_reference_opinion(
     if blocked or not isinstance(restate, dict) or restate.get("P_star") is None:
         return {"status": "withheld", "text": _WITHHELD_TEXT}
 
-    issuer = (name or "").strip() or str(code)
-    label = f"{issuer}（{code}）{year}年"
+    code_s = str(code).strip()
+    name_s = (name or "").strip()
+    if not name_s or name_s == code_s:
+        label = f"{code_s} {year}年"
+    else:
+        label = f"{name_s}（{code_s}）{year}年"
 
     p = restate.get("P")
     s_nr = restate.get("S_nr")
