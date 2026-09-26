@@ -107,6 +107,8 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
                 for i in pending_from_checker_dict(checker_dict)
                 if item_name(i)
             ],
+            footnote=footnote,
+            citations=footnote.get("citations") or [],
         )
         synthesis = write_synthesis(facts)
 

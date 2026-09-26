@@ -15,11 +15,12 @@ from profit_restate.workpaper import indicator_meanings
 load_dotenv(ROOT / ".env")
 
 _SYSTEM = (
-    "你写一段综合判断，200字以内，书面语，不分点。"
-    "必须把还原利润、补助、资本化、研发强度合在一起说清这一家当期是什么状态："
-    "自身经营是否盈利、补助是缩小亏损还是撑起账面盈利、研发费用是当期消化还是后移。"
-    "禁止按指标逐条复述表格，禁止重复粘贴「含义」列原句。"
-    "数字必须与用户给定值一致，不得改还原利润或其他比例。"
+    "你写一段对整份审查底稿的综合判断，250字以内，书面语，不分点。"
+    "对象是整份报告，不是只解说调整后那张表。"
+    "须交代：账面利润与还原后是否盈利；补助和资本化起了什么作用；"
+    "摊销是否采信；项目清单、政策、出处、待人工是否限制结论。"
+    "禁止按指标逐条复述表格，禁止重复粘贴含义原句。"
+    "数字必须与用户给定值一致，不得改还原利润。"
     "不得写信用评级或授信结论。"
     "若有待人工事项，文末一句标明以上为试算。"
 )
@@ -45,15 +46,26 @@ def synthesis_facts(
     totals: dict[str, Any] | None,
     restate: dict[str, Any],
     pending_names: list[str],
+    footnote: dict[str, Any] | None = None,
+    citations: list | None = None,
 ) -> dict[str, Any]:
     meaning = indicator_meanings(restate, totals)
     label = (name or "").strip()
     title = f"{label}（{code}）{year}" if label and label != str(code) else f"{code} {year}"
+    fn = footnote or {}
+    a_accepted = restate.get("A_accepted")
+    if a_accepted is None:
+        a_accepted = True
+    policy = str(fn.get("policy_text") or "").strip()
+    projects = fn.get("grant_projects") or []
     return {
         "公司": title,
         "调整前利润总额_万元": _wan(restate.get("P") if restate.get("P") is not None else (totals or {}).get("P")),
-        "非经常补助_万元": _wan(restate.get("S_nr")),
-        "本期资本化_万元": _wan(restate.get("C")),
+        "非经常补助_万元": _wan(restate.get("S_nr") if restate.get("S_nr") is not None else fn.get("S_nr_yuan")),
+        "本期资本化_万元": _wan(restate.get("C") if restate.get("C") is not None else fn.get("C_yuan")),
+        "摊销抽出_万元": _wan(restate.get("A_extracted") if restate.get("A_extracted") is not None else fn.get("A_yuan")),
+        "摊销计入还原_万元": _wan(restate.get("A_applied")),
+        "摊销已采信": bool(a_accepted),
         "还原利润_万元": _wan(restate.get("P_star")),
         "还原利润含义": meaning["P_star"],
         "D_S": _pct(restate.get("D_S")),
@@ -64,6 +76,9 @@ def synthesis_facts(
         "kappa含义": meaning["kappa"],
         "rho_star": _pct(restate.get("rho_star")),
         "rho_star含义": meaning["rho_star"],
+        "项目级补助条数": len(projects) if isinstance(projects, list) else 0,
+        "已抽出资本化政策": bool(policy),
+        "出处条数": len(citations or []),
         "待人工": pending_names,
     }
 
@@ -93,9 +108,18 @@ def fallback_synthesis(facts: dict[str, Any]) -> str:
         text += "存在资本化，部分研发费用未进入当期。"
     if "很高" in rho or "较高" in rho:
         text += "研发投入强度高，若同时亏损，属于投入尚未被收入覆盖。"
+    if facts.get("摊销已采信") is False:
+        text += "抽出摊销未采信，还原未加回。"
+    if not facts.get("已抽出资本化政策"):
+        text += "资本化政策未抽出。"
+    if int(facts.get("项目级补助条数") or 0) == 0:
+        text += "未见项目级补助清单。"
+    if int(facts.get("出处条数") or 0) == 0:
+        text += "事实出处未列页码。"
     pending = facts.get("待人工") or []
     if pending:
-        text += "存在待人工事项，以上为试算。"
+        shown = "、".join(str(x) for x in pending[:4] if x)
+        text += f"待人工包括{shown}，以上为试算。"
     return text
 
 
@@ -142,9 +166,7 @@ def write_synthesis(facts: dict[str, Any]) -> str:
             {
                 "role": "user",
                 "content": (
-                    "根据下列事实写综合判断。"
-                    "不要按 D_S、D_S^R、κ、ρ* 的顺序把表格念一遍，"
-                    "要说明这些结果合在一起意味着什么。"
+                    "根据整份底稿事实写综合判断，不要只解说调整后指标表。"
                     "还原利润必须出现用户给出的万元数。\n"
                     + json.dumps(facts, ensure_ascii=False)
                 ),

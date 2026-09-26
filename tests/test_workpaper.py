@@ -46,6 +46,7 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "无资本化" in md
     assert "很高。高强度研发与当期亏损同时存在" in md
     assert "## 综合判断" in md
+    assert md.index("## 待人工") < md.index("## 综合判断")
     assert "研发投入很高" in md
     assert "## 事实出处" in md
     assert "引用链" not in md
