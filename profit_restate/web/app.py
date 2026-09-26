@@ -6,10 +6,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-from profit_restate.checker import (
-    blocked_from_checker_dict,
-    pending_from_checker_dict,
-)
 from profit_restate.paths import OUT
 from profit_restate.pipeline import run as pipeline_run
 from profit_restate.web.results import (
@@ -25,9 +21,6 @@ from profit_restate.web.results import (
     status_line,
 )
 from profit_restate.web.summary import (
-    conclusion_for_summary,
-    indicator_how_to_read,
-    pending_labels_for_summary,
     summary_from_files,
     summary_from_payload,
     summary_markdown,
@@ -65,15 +58,6 @@ def _download_updates(
     )
 
 
-def _empty_downloads() -> tuple[Any, Any]:
-    import gradio as gr
-
-    return (
-        gr.update(value=_NO_FILE, interactive=False),
-        gr.update(value=_NO_FILE, interactive=False),
-    )
-
-
 def _hold_view() -> tuple[Any, ...]:
     import gradio as gr
 
@@ -84,7 +68,7 @@ def _error_outputs(msg: str) -> tuple[Any, ...]:
     """报错只写入状态栏，不写入底稿区。"""
     import gradio as gr
 
-    dl_md, dl_json = _empty_downloads()
+    dl_md, dl_json = _download_updates(None, None)
     choices = list_out_choices()
     return (
         "",
@@ -205,64 +189,34 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
 
         if md_path.is_file():
             md = md_path.read_text(encoding="utf-8")
-            if code_s and year_i is not None:
-                card = summary_markdown(
-                    summary_from_files(code_s, year_i, md_path, js_path)
-                )
-            else:
-                card = summary_markdown({"已找到": True, "证券代码": code_s, "年份": year_i})
-            dl_md, dl_json = _download_updates(
-                md_path, js_path if js_path.is_file() else None
+            status = f"已打开：{md_path.name}"
+        else:
+            md = (
+                f"（仅打开了 JSON：`{js_path.name}`。"
+                f"同名的结果说明 `.md` 不存在，无法展示全文。）"
             )
-            return _filled_view(
-                summary=card,
-                md=md,
-                dl_md=dl_md,
-                dl_json=dl_json,
-                status=f"已打开：{md_path.name}",
-                list_value=stem,
-                code=code_s,
-                year=year_i,
-                sync_inputs=bool(code_s and year_i is not None),
-            )
+            status = f"已打开：{js_path.name}（无配套 Markdown）"
 
-        try:
-            data = json.loads(js_path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            return _error_outputs(f"JSON 无法解析：{exc}")
-        code_s = str(data.get("code") or "") or code_s
-        year_i = data.get("year") if data.get("year") is not None else year_i
-        summary: dict[str, Any] = {
-            "结果数据文件": str(js_path),
-            "证券代码": code_s or None,
-            "年份": year_i,
-            "名称": data.get("name"),
-        }
-        checker = data.get("checker") or {}
-        rest = data.get("restate") or {}
-        pending = pending_from_checker_dict(checker)
-        summary.update(
-            {
-                "核对是否阻断": blocked_from_checker_dict(checker),
-                "结论已核对": conclusion_for_summary(checker, live=False),
-                "待人工核验": pending_labels_for_summary(pending),
-                **indicator_how_to_read(rest, data.get("totals")),
-            }
+        if code_s and year_i is not None:
+            card = summary_markdown(
+                summary_from_files(code_s, year_i, md_path, js_path)
+            )
+        else:
+            card = summary_markdown({"已找到": True, "证券代码": code_s, "年份": year_i})
+
+        dl_md, dl_json = _download_updates(
+            md_path if md_path.is_file() else None,
+            js_path if js_path.is_file() else None,
         )
-        md = (
-            f"（仅打开了 JSON：`{js_path.name}`。"
-            f"同名的结果说明 `.md` 不存在，无法展示全文。）"
-        )
-        dl_md, dl_json = _download_updates(None, js_path)
         return _filled_view(
-            summary=summary_markdown(summary),
+            summary=card,
             md=md,
             dl_md=dl_md,
             dl_json=dl_json,
-            status=f"已打开：{js_path.name}（无配套 Markdown）",
+            status=status,
             list_value=stem,
             code=code_s,
-            year=int(year_i) if year_i is not None else None,
+            year=year_i,
             sync_inputs=bool(code_s and year_i is not None),
         )
     except Exception as exc:  # noqa: BLE001
@@ -281,7 +235,7 @@ def do_delete_selected(
             held = list(_hold_view())
             held[_STATUS_SLOT] = msg
             return tuple(held) + (new_pending,)
-        dl_md, dl_json = _empty_downloads()
+        dl_md, dl_json = _download_updates(None, None)
         choices = list_out_choices()
         return (
             "",

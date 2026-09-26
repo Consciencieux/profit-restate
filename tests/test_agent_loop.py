@@ -275,7 +275,6 @@ def test_reconcile_pl_accepts_two_line_sum():
                 "ok": True,
                 "page": 241,
                 "pl_grant_total_yuan": 9_150.0,
-                "pl_grant_sum_yuan": 91_501_456.78,
                 "asset_related_yuan": 29_136_652.32,
                 "benefit_related_yuan": 62_364_804.46,
             },
@@ -300,7 +299,6 @@ def test_reconcile_pl_accepts_matching_earlier_tool_hit():
                 "ok": True,
                 "page": 170,
                 "pl_grant_total_yuan": 16_899_580.06,
-                "pl_grant_sum_yuan": 16_899_580.06,
             },
         },
         {
@@ -309,7 +307,6 @@ def test_reconcile_pl_accepts_matching_earlier_tool_hit():
                 "ok": True,
                 "page": 176,
                 "pl_grant_total_yuan": 13_134_900.0,
-                "pl_grant_sum_yuan": 13_134_900.0,
             },
         },
     ]

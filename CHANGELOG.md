@@ -22,8 +22,9 @@
 
 ### 移除
 
-- 死代码：`pending_degrades_conclusion`、`amortization_yuan_for_restate`、agent loop 的 write-only `partial` / `_update_partial`（保留末步强制 submit）
+- 死代码：`pending_degrades_conclusion`、`amortization_yuan_for_restate`、agent loop 的 write-only `partial` / `_update_partial`（保留末步强制 submit）；`pl_grant_sum_yuan` 双写（对账只认 `pl_grant_total_yuan`）；网页 `_parse_inputs` 等旧别名
 - 简要参考意见：不再生成、不写入结果说明与网页摘要（原先只是复述表格）
+- 产品/工程文档「需要时再补」占位条目（`workpaper.md` / `cases.md` / `data-sources.md` 未建噪声）
 
 ## [0.1.0] - 2026-09-26
 
@@ -33,7 +34,7 @@
 
 - CLI（`profit-restate`）与可选本地 Gradio 网页（`profit-restate-web` / `start-web.*`）
 - 合计直读（东财表格化披露）+ 巨潮年报发现/缓存；附注经须配置密钥的智能体抽取（locate / find_* / submit）
-- 程序核对闸门：补助不一致、摊销未采信/缺页码、明细加总不符等 → 不标 ready，可降级出试算
+- 程序核对闸门：摊销未采信/缺页码、明细加总不符、submit 对账失败等 → 不标 ready，可降级出试算（两套补助口径差不单独降级，见 Unreleased）
 - 固定步骤利润还原与一页底稿（Markdown + JSON）
 - 底稿含调整后含义、跨指标综合判断；待人工事项与结果键名为中文
 - 文档：`docs/product/`、`docs/engineering/`、`AGENTS.md`、`CONTRIBUTING.md`；uv + Python 3.12

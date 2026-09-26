@@ -7,28 +7,28 @@ import json
 import pytest
 
 from profit_restate.web import (
-    _conclusion_for_summary,
-    _parse_inputs,
-    _status_line,
-    _summary_from_files,
-    _summary_from_payload,
+    conclusion_for_summary,
     delete_result_pair,
     list_hint_text,
     list_out_choices,
     normalize_result_stem,
     overwrite_block_reason,
     parse_code_year_from_stem,
+    parse_inputs,
     plan_or_delete,
+    status_line,
+    summary_from_files,
+    summary_from_payload,
     summary_markdown,
 )
 
 
 def test_parse_inputs():
-    assert _parse_inputs("", 2023)[2] == "请填写证券代码。"
-    assert _parse_inputs("688696", None)[2] == "请填写有效年份。"
-    assert _parse_inputs("688696", "x")[2] == "请填写有效年份。"
-    assert _parse_inputs("688696", 1980)[2] == "年份超出合理范围。"
-    code, year, err = _parse_inputs("688696", 2023.0)
+    assert parse_inputs("", 2023)[2] == "请填写证券代码。"
+    assert parse_inputs("688696", None)[2] == "请填写有效年份。"
+    assert parse_inputs("688696", "x")[2] == "请填写有效年份。"
+    assert parse_inputs("688696", 1980)[2] == "年份超出合理范围。"
+    code, year, err = parse_inputs("688696", 2023.0)
     assert (code, year, err) == ("688696", 2023, None)
 
 
@@ -82,10 +82,10 @@ def test_delete_pair_only_in_out(tmp_path, monkeypatch):
 
 
 def test_old_json_conclusion_not_guessed_true(tmp_path):
-    checker_old = {"items": [], "pending_human": [], "blocked": False}
-    assert _conclusion_for_summary(checker_old, live=False) == "未知（旧结果）"
+    checker_old = {"items": [], "blocked": False}  # no 结论已核对 → 未知
+    assert conclusion_for_summary(checker_old, live=False) == "未知（旧结果）"
     checker_new = {"是否阻断": False, "结论已核对": False, "待人工": []}
-    assert _conclusion_for_summary(checker_new, live=False) is False
+    assert conclusion_for_summary(checker_new, live=False) is False
     md = tmp_path / "600196_2025_workpaper.md"
     js = tmp_path / "600196_2025_workpaper.json"
     md.write_text("# old", encoding="utf-8")
@@ -99,7 +99,7 @@ def test_old_json_conclusion_not_guessed_true(tmp_path):
         ),
         encoding="utf-8",
     )
-    summary = _summary_from_files("600196", 2025, md, js)
+    summary = summary_from_files("600196", 2025, md, js)
     assert summary["结论已核对"] == "未知（旧结果）"
     assert summary["还原利润"] == "8,970,043.1万元"
     assert summary["D_S"] == "3.0%"
@@ -122,7 +122,7 @@ def test_live_summary_formats_units():
         "synthesis": "试算",
         "quality_review": "审查",
     }
-    summary = _summary_from_payload(payload)
+    summary = summary_from_payload(payload)
     assert summary["还原利润"] == "-1,245.4万元"
     assert summary["D_S"] == "141.2%"
     assert "还原利润_元" not in summary
@@ -170,7 +170,7 @@ def test_summary_pending_includes_kind_prefix():
         "workpaper_md": "/tmp/x.md",
         "workpaper_json": "/tmp/x.json",
     }
-    summary = _summary_from_payload(payload)
+    summary = summary_from_payload(payload)
     assert summary["待人工核验"] == ["年报口径：资本化摊销", "抽取未完成：本期资本化缺页码"]
     md = summary_markdown(summary)
     assert "年报口径：资本化摊销" in md
@@ -193,9 +193,9 @@ def test_overwrite_and_two_step_delete(tmp_path, monkeypatch):
     assert list_hint_text(0) == "还没有结果。分析完成后会列在这里。"
     assert "选中一项即可打开" in list_hint_text(2)
     assert "删除所选结果" not in list_hint_text(2)
-    assert _status_line("请填写证券代码。") == "请填写证券代码。"
-    assert _status_line("【配置】未配置 OPENAI_API_KEY") == "【配置】未配置 OPENAI_API_KEY"
-    assert _status_line("boom") == "出错：boom"
+    assert status_line("请填写证券代码。") == "请填写证券代码。"
+    assert status_line("【配置】未配置 OPENAI_API_KEY") == "【配置】未配置 OPENAI_API_KEY"
+    assert status_line("boom") == "出错：boom"
 
 
 def test_run_progress_covers_status_only():

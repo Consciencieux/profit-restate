@@ -195,14 +195,14 @@ def find_non_recurring_grant(pages: list[dict], hint_pages: list[int] | None = N
     return {"ok": False, "error": "non-recurring government grant line not found"}
 
 
-# 附注「计入当期损益的政府补助」表；排除非经常性损益长句「…，但与公司正常…」。
+# 附注「计入当期损益的政府补助」；排除非经常性损益长句「…，但与公司正常…」。
 _PL_GRANT_TITLE_RE = re.compile(
     r"计入\s*当期\s*损益\s*的\s*政府\s*补助(?!\s*[，,]\s*但)"
 )
-# 类型行须为整格「与资产相关 / 与收益相关」，排除「与资产相关且持续计入」。
+# 整格「与资产相关 / 与收益相关」，排除「与资产相关且持续计入」。
 _PL_ASSET_ROW_RE = re.compile(r"与\s*资\s*产\s*相\s*关(?!\s*且)")
 _PL_BENEFIT_ROW_RE = re.compile(r"与\s*收\s*益\s*相\s*关(?!\s*且)")
-# 回退用：两行尚未齐备且出现下一节标记时截断表体；主路径不依赖本列表。
+# 下一节标题：截断表体，避免把后一节的类型行加进来。
 _PL_SECTION_STOP = re.compile(
     r"(?:"
     r"十二[、.]|"
@@ -212,14 +212,6 @@ _PL_SECTION_STOP = re.compile(
     r"其他说明"
     r")"
 )
-
-
-def _pl_grant_section(text: str) -> str | None:
-    """返回「计入当期损益的政府补助」标题之后的表体（不先截断；截断在取数时按需回退）。"""
-    m = _PL_GRANT_TITLE_RE.search(text)
-    if not m:
-        return None
-    return text[m.end() :]
 
 
 def _amount_after_match(
@@ -236,57 +228,22 @@ def _amount_after_match(
     return None
 
 
-def _pl_rows_in_body(body: str) -> tuple[re.Match[str] | None, re.Match[str] | None]:
-    return _PL_ASSET_ROW_RE.search(body), _PL_BENEFIT_ROW_RE.search(body)
-
-
-def _pl_breakdown_from_section(
-    pages: list[dict], page: int, section: str
-) -> dict[str, Any] | None:
-    """标题后取「与资产相关 + 与收益相关」两行加总。
-
-    主路径：两行均找到（且位于下一节标记之前，若有）即返回，不再往后扫。
-    回退：两行未齐备时，若出现 _PL_SECTION_STOP 则截断表体后再判；缺一不采信。
-    """
-    body = section
-    asset_m, benefit_m = _pl_rows_in_body(body)
-    stop = _PL_SECTION_STOP.search(body)
-
-    # 主路径：两行已在 stop 之前齐备 → 取数返回，不必依赖截断列表。
-    if asset_m is not None and benefit_m is not None:
-        later = max(asset_m.start(), benefit_m.start())
-        if stop is None or stop.start() > later:
-            asset_v = _amount_after_match(body, asset_m)
-            benefit_v = _amount_after_match(body, benefit_m)
-            if asset_v is not None and benefit_v is not None:
-                summed = round(asset_v + benefit_v, 2)
-                return {
-                    "ok": True,
-                    "page": page,
-                    "pl_grant_total_yuan": summed,
-                    "pl_grant_sum_yuan": summed,
-                    "asset_related_yuan": asset_v,
-                    "benefit_related_yuan": benefit_v,
-                    "note": "P&L grant total (note); distinct from non-recurring S_nr",
-                }
-
-    # 回退：两行未齐备（或 stop 插在两行之间）时截断后再取；缺一则不采信。
-    if stop is not None:
-        body = body[: stop.start()]
-        asset_m, benefit_m = _pl_rows_in_body(body)
-
+def _pl_two_row_total(page: int, section: str) -> dict[str, Any] | None:
+    """标题后表体：截到下一节 → 取与资产/与收益两行金额加总。"""
+    stop = _PL_SECTION_STOP.search(section)
+    body = section[: stop.start()] if stop else section
+    asset_m = _PL_ASSET_ROW_RE.search(body)
+    benefit_m = _PL_BENEFIT_ROW_RE.search(body)
     if asset_m is None or benefit_m is None:
         return None
     asset_v = _amount_after_match(body, asset_m)
     benefit_v = _amount_after_match(body, benefit_m)
     if asset_v is None or benefit_v is None:
         return None
-    summed = round(asset_v + benefit_v, 2)
     return {
         "ok": True,
         "page": page,
-        "pl_grant_total_yuan": summed,
-        "pl_grant_sum_yuan": summed,
+        "pl_grant_total_yuan": round(asset_v + benefit_v, 2),
         "asset_related_yuan": asset_v,
         "benefit_related_yuan": benefit_v,
         "note": "P&L grant total (note); distinct from non-recurring S_nr",
@@ -294,36 +251,33 @@ def _pl_breakdown_from_section(
 
 
 def find_pl_grant_total(pages: list[dict], hint_pages: list[int] | None = None) -> dict[str, Any]:
-    """计入当期损益的政府补助合计：只解析该标题后的表体两行加总。"""
+    """计入当期损益的政府补助合计：标题 → 表体 → 两行加总。"""
     by_page = {p["page"]: p["text"] for p in pages}
-    seeds = hint_pages or sorted(by_page)
-
-    # 标题页优先；邻页仅在标题跨页时补扫。
     title_pages = [
         page for page, text in by_page.items() if _PL_GRANT_TITLE_RE.search(text)
     ]
+    if hint_pages:
+        hinted = [p for p in hint_pages if p in title_pages]
+        title_pages = hinted + [p for p in title_pages if p not in hinted]
     candidates: list[int] = []
-    for page in title_pages or seeds:
-        for p in (page, page + 1) if title_pages else (page - 1, page, page + 1):
+    for page in title_pages:
+        for p in (page, page + 1):
             if p in by_page and p not in candidates:
                 candidates.append(p)
 
     for page in candidates:
         text = by_page[page]
-        section = _pl_grant_section(text)
-        if section is None:
-            # 标题在上一页、表体在本页：须已有类型行，用整页表体试一次。
-            if (
-                title_pages
-                and page - 1 in title_pages
-                and (
-                    _PL_ASSET_ROW_RE.search(text) or _PL_BENEFIT_ROW_RE.search(text)
-                )
-            ):
-                section = text
-            else:
-                continue
-        hit = _pl_breakdown_from_section(pages, page, section)
+        m = _PL_GRANT_TITLE_RE.search(text)
+        if m:
+            section = text[m.end() :]
+        elif page - 1 in title_pages and (
+            _PL_ASSET_ROW_RE.search(text) or _PL_BENEFIT_ROW_RE.search(text)
+        ):
+            # 标题在上一页、表体落在本页。
+            section = text
+        else:
+            continue
+        hit = _pl_two_row_total(page, section)
         if hit is not None:
             return hit
     return {"ok": False, "error": "P&L government grant note total not found"}

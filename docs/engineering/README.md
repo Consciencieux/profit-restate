@@ -20,11 +20,4 @@
 - 提交与 PR 流程 → [`../../CONTRIBUTING.md`](../../CONTRIBUTING.md)
 - Agent 短约定与硬禁止 → [`../../AGENTS.md`](../../AGENTS.md)
 
-## 待补单篇（需要时再写）
-
-| 文档 | 说明 |
-| --- | --- |
-| `data-sources.md` | 巨潮 PDF、东财表格、真 XBRL 缺口 |
-| `testing.md` | 金标准与回归策略 |
-
 安装与命令见根 [README](../../README.md)。

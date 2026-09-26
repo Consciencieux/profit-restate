@@ -43,10 +43,7 @@ def conclusion_for_summary(checker: dict[str, Any], *, live: bool) -> Any:
     return "未知（旧结果）"
 
 
-def indicator_how_to_read(
-    rest: dict[str, Any], totals: dict[str, Any] | None = None
-) -> dict[str, Any]:
-    _ = totals
+def indicator_how_to_read(rest: dict[str, Any]) -> dict[str, Any]:
     return {
         "还原利润": _fmt_wan(rest.get("P_star")),
         "D_S": _fmt_pct(rest.get("D_S")),
@@ -88,7 +85,7 @@ def summary_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "核对是否阻断": blocked_from_checker_dict(checker),
         "结论已核对": conclusion_for_summary(checker, live=True),
         "待人工核验": pending_labels_for_summary(pending_from_checker_dict(checker)),
-        **indicator_how_to_read(rest, payload.get("totals")),
+        **indicator_how_to_read(rest),
         "结果说明文件": payload.get("workpaper_md"),
         "结果数据文件": payload.get("workpaper_json"),
     }
@@ -116,7 +113,7 @@ def summary_from_files(
                     "核对是否阻断": blocked_from_checker_dict(checker),
                     "结论已核对": conclusion_for_summary(checker, live=False),
                     "待人工核验": pending_labels_for_summary(pending),
-                    **indicator_how_to_read(rest, data.get("totals")),
+                    **indicator_how_to_read(rest),
                 }
             )
         except json.JSONDecodeError:

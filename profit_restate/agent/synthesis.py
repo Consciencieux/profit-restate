@@ -81,9 +81,7 @@ def synthesis_facts(
     restate: dict[str, Any],
     pending_names: list[str],
     footnote: dict[str, Any] | None = None,
-    citations: list | None = None,
 ) -> dict[str, Any]:
-    del citations  # 页码在底稿「事实出处」，不进这两段正文
     totals = totals or {}
     fn = footnote or {}
     label = (name or "").strip()

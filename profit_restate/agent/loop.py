@@ -232,10 +232,7 @@ def _c_from_investment_row(found_c: dict[str, Any]) -> bool:
 
 
 def _pl_amount_refs(found_pl: dict[str, Any]) -> list[Any]:
-    refs: list[Any] = [
-        found_pl.get("pl_grant_sum_yuan"),
-        found_pl.get("pl_grant_total_yuan"),
-    ]
+    refs: list[Any] = [found_pl.get("pl_grant_total_yuan")]
     asset_v = found_pl.get("asset_related_yuan")
     benefit_v = found_pl.get("benefit_related_yuan")
     if asset_v is not None and benefit_v is not None:

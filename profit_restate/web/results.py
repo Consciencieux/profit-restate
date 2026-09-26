@@ -43,11 +43,6 @@ def result_stem(code: str, year: int) -> str:
     return f"{code}_{year}_workpaper"
 
 
-def result_paths(code: str, year: int) -> tuple[Path, Path]:
-    stem = result_stem(code, year)
-    return OUT / f"{stem}.md", OUT / f"{stem}.json"
-
-
 def normalize_result_stem(filename: str | None) -> str | None:
     """Dropdown value or filename → stem without suffix. Directories stripped."""
     if filename is None:
@@ -79,7 +74,7 @@ def parse_code_year_from_stem(stem: str) -> tuple[str | None, int | None]:
 
 
 def result_exists(code: str, year: int) -> bool:
-    md_path, js_path = result_paths(code, year)
+    md_path, js_path = paths_for_stem(result_stem(code, year))
     return md_path.is_file() or js_path.is_file()
 
 

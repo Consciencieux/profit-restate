@@ -154,17 +154,9 @@ def _resolve_cninfo_stock(
         )
         r.raise_for_status()
         results = r.json()
-        if isinstance(results, list):
-            for item in results:
-                if not isinstance(item, dict):
-                    continue
-                if str(item.get("code") or "") == code and item.get("orgId"):
-                    return {
-                        "code": code,
-                        "orgId": str(item["orgId"]),
-                        "type": str(item.get("type") or ""),
-                        "zwjc": str(item.get("zwjc") or ""),
-                    }
+        hit = _match_code_in_stock_list(results, code)
+        if hit:
+            return hit
 
         for list_url in _STOCK_LIST_URLS:
             try:

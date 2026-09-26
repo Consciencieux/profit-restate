@@ -98,7 +98,6 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
                 if item_name(i)
             ],
             footnote=footnote,
-            citations=footnote.get("citations") or [],
         )
         synthesis = write_table_synthesis(facts)
         quality_review = write_synthesis(facts)

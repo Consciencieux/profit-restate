@@ -19,13 +19,6 @@ from profit_restate.web.summary import (
     summary_markdown,
 )
 
-# 测试与旧导入名
-_parse_inputs = parse_inputs
-_status_line = status_line
-_conclusion_for_summary = conclusion_for_summary
-_summary_from_files = summary_from_files
-_summary_from_payload = summary_from_payload
-
 __all__ = [
     "build_app",
     "conclusion_for_summary",

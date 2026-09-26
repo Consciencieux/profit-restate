@@ -85,26 +85,19 @@ def test_to_dict_uses_chinese_keys():
     assert "通过" in actions
 
 
-def test_legacy_checker_dict_fallback():
-    legacy = {
-        "items": [{"name": "x", "ok": False, "detail": "d", "action": "pending_human"}],
-        "pending_human": [
-            {"name": "项目级政府补助清单", "ok": False, "detail": "需人工", "action": "pending_human"}
-        ],
-        "blocked": True,
-    }
-    pending = pending_from_checker_dict(legacy)
-    assert blocked_from_checker_dict(legacy) is True
-    assert item_name(pending[0]) == "项目级政府补助清单"
-
+def test_checker_dict_chinese_keys_only():
     modern = {
         "核对项": [{"名称": "x", "是否通过": False, "说明": "d", "处理": "待人工"}],
         "待人工": [{"名称": "资本化摊销", "是否通过": False, "说明": "未披露", "处理": "待人工"}],
         "是否阻断": False,
     }
-    pending2 = pending_from_checker_dict(modern)
+    pending = pending_from_checker_dict(modern)
     assert blocked_from_checker_dict(modern) is False
-    assert item_name(pending2[0]) == "资本化摊销"
+    assert item_name(pending[0]) == "资本化摊销"
+    # Legacy English keys are ignored (no dual-read).
+    legacy = {"pending_human": [{"name": "旧键"}], "blocked": True}
+    assert pending_from_checker_dict(legacy) == []
+    assert blocked_from_checker_dict(legacy) is False
 
 def test_amortization_equals_c_plus_e_pending_not_silently_zeroed():
     """A≈C+E → 独立待人工项；抽出保留；计入还原为 0（未采信）。"""

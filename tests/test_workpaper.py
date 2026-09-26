@@ -41,7 +41,7 @@ def _anluo_payload() -> dict:
             "A_applied": 0.0,
             "A_accepted": True,
         },
-        "checker": {"blocked": False, "pending_human": []},
+        "checker": {"是否阻断": False, "待人工": [], "结论已核对": True},
         "citations": [],
         "synthesis": "安路科技2023年剔除后仍亏损，补助对收入影响有限，无资本化，研发投入很高。",
         "quality_review": "两项调整后仍为亏损，不得写成已核对通过。",

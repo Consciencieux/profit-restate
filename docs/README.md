@@ -30,12 +30,6 @@ docs/
     roadmap.md              # 路线图：待办（已完成见 CHANGELOG）
 ```
 
-后续单篇（需要时再写）：
-
-- `product/workpaper.md` — 结果说明栏位与「待人工核验」语义（含年报口径 / 抽取未完成）
-- `product/cases.md` — 选定正式演示样本后的用例与验收数字（对方案书、对 `tests/`）
-- `engineering/data-sources.md` — 巨潮 PDF、东财表格直读、真 XBRL 缺口
-
 ## 写作约定
 
 - 正文中文；**路径、包名、命令、代码标识符用英文**。
