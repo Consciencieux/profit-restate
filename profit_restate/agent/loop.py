@@ -282,9 +282,11 @@ def reconcile_submit(submitted: dict, tool_log: list[dict[str, Any]]) -> list[st
         if _off(submitted.get("S_nr_yuan"), found_snr.get("S_nr_yuan")):
             mismatches.append("提交的非经常补助金额与 find_non_recurring_grant 结果不一致")
     found_c = last.get("find_rd_capitalization")
-    if found_c and submitted.get("C_yuan") is not None and found_c.get("C_yuan") is not None:
-        if _off(submitted.get("C_yuan"), found_c.get("C_yuan")):
-            submitted_zero = abs(float(submitted.get("C_yuan"))) <= 1.0
+    submitted_c = submitted.get("C_yuan")
+    found_c_yuan = found_c.get("C_yuan") if found_c else None
+    if found_c and submitted_c is not None and found_c_yuan is not None:
+        if _off(submitted_c, found_c_yuan):
+            submitted_zero = abs(float(submitted_c)) <= 1.0
             if submitted_zero and not _c_from_investment_row(found_c):
                 pass
             else:

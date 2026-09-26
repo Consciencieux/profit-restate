@@ -287,6 +287,11 @@ def check_pipeline(
         ))
     elif dec.reject_reason in {"looks_like_rd_total", "looks_like_C", "looks_like_E"}:
         assert dec.extracted is not None
+        # looks_like_* 仅在 decide_amortization 判定 C>0（及需要时 E 有值）后出现。
+        assert c is not None
+        e = totals.get("E")
+        assert e is not None
+        c_f, e_f = float(c), float(e)
         if dec.reject_reason == "looks_like_rd_total":
             assert dec.c_plus_e is not None and dec.tolerance is not None
             c_page = footnote.get("C_page")
@@ -294,7 +299,7 @@ def check_pipeline(
             name = "摊销疑似抽成研发投入合计"
             detail = (
                 f"抽出摊销 {_yuan_zh(dec.extracted)}{page_note}，"
-                f"与资本化 {_yuan_zh(float(c))}{c_page_note}加费用化 {_yuan_zh(float(totals['E']))} "
+                f"与资本化 {_yuan_zh(c_f)}{c_page_note}加费用化 {_yuan_zh(e_f)} "
                 f"之和 {_yuan_zh(dec.c_plus_e)} 相差不超过 {_yuan_zh(dec.tolerance)}；"
                 "疑似把研发投入合计误当作摊销。"
                 "结果说明保留抽出数；还原不加回该笔，不得写成已核对通过。"
@@ -303,14 +308,14 @@ def check_pipeline(
             name = "摊销疑似抽成资本化金额"
             detail = (
                 f"抽出摊销 {_yuan_zh(dec.extracted)}{page_note} 与本期资本化 "
-                f"{_yuan_zh(float(c))} 几乎相等；疑似同一行抄错。"
+                f"{_yuan_zh(c_f)} 几乎相等；疑似同一行抄错。"
                 "结果说明保留抽出数；还原不加回该笔，不得写成已核对通过。"
             )
         else:
             name = "摊销疑似抽成费用化研发"
             detail = (
                 f"抽出摊销 {_yuan_zh(dec.extracted)}{page_note} 与费用化研发 "
-                f"{_yuan_zh(float(totals['E']))} 几乎相等；疑似同一行抄错。"
+                f"{_yuan_zh(e_f)} 几乎相等；疑似同一行抄错。"
                 "结果说明保留抽出数；还原不加回该笔，不得写成已核对通过。"
             )
         rep.items.append(CheckItem(name, False, _pending_detail("extract", detail), "pending_human"))
@@ -338,15 +343,24 @@ def check_pipeline(
     projects = footnote.get("grant_projects")
     if projects:
         rep.items.append(CheckItem("项目级政府补助清单", True, f"已抽出 {len(projects)} 个补助项目。", "pass"))
-        amounts = [p.get("amount_yuan") for p in projects if isinstance(p, dict)]
-        if any(x is None for x in amounts):
+        amounts: list[float] = []
+        missing_amount = False
+        for p in projects:
+            if not isinstance(p, dict):
+                continue
+            raw = p.get("amount_yuan")
+            if raw is None:
+                missing_amount = True
+                break
+            amounts.append(float(raw))
+        if missing_amount:
             rep.items.append(CheckItem(
                 "项目级补助明细加总", False,
                 _pending_detail("extract", "项目级清单中有条目缺少金额，无法与附注合计核对。"),
                 "pending_human",
             ))
         else:
-            summed = sum(float(x) for x in amounts)
+            summed = sum(amounts)
             refs: list[tuple[str, float]] = []
             if s_nr is not None:
                 refs.append(("非经常性政府补助", float(s_nr)))
