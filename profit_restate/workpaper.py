@@ -140,6 +140,18 @@ def indicator_meanings(r: dict[str, Any], totals: dict[str, Any] | None = None) 
     }
 
 
+_SOURCE_ZH = {
+    "eastmoney_tabular": "利润与收入取自东方财富利润表，费用化研发取自年报",
+    "statement_parse": "利润、收入与费用化研发均取自年报",
+    "mixed": "利润或收入取自东方财富利润表，其余取自年报",
+}
+
+
+def _source_label(source: Any) -> str:
+    key = str(source or "").strip()
+    return _SOURCE_ZH.get(key, "合计来源未标明")
+
+
 def _to_markdown(p: dict[str, Any]) -> str:
     t = p.get("totals") or {}
     f = p.get("footnote") or {}
@@ -151,7 +163,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
     lines = [
         f"# 科创企业盈利质量审查底稿 · {_issuer_heading(p.get('name'), p['code'], p['year'])}",
         "",
-        f"- 数据来源（合计）：`{t.get('source')}`",
+        f"- 数据来源（合计）：{_source_label(t.get('source'))}",
         "",
         "## 调整前（直读，不经模型）",
         "",

@@ -53,7 +53,8 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "很高。高强度研发与当期亏损同时存在" in md
     assert "### 综合判断" in md
     assert md.index("## 调整后") < md.index("### 综合判断") < md.index("## 项目级补助")
-    assert "参考区间" not in md
+    assert "东方财富利润表" in md
+    assert "eastmoney_tabular" not in md
     assert "## 盈利质量审查" in md
     assert md.index("## 待人工") < md.index("## 盈利质量审查")
     assert "研发投入很高" in md
