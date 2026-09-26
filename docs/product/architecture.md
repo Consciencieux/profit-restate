@@ -23,7 +23,10 @@ profit-restate/
 │   ├── __init__.py           # 包版本
 │   ├── __main__.py           # python -m profit_restate → cli
 │   ├── cli.py                # 命令行：run / show
-│   ├── web.py                # 本地 Gradio 网页：开始分析 / 按公司+年份查看与管理已有结果
+│   ├── web/                  # 本地 Gradio 网页
+│   │   ├── results.py        # out/ 配对、列表、删除、输入校验
+│   │   ├── summary.py        # 结果摘要短文
+│   │   └── app.py            # Gradio 布局与事件
 │   ├── pipeline.py           # 单公司单年份端到端编排
 │   ├── paths.py              # ROOT / data / cache / out 路径
 │   ├── checker.py            # 程序核对（缺数、两套补助差异、摊销采信等）

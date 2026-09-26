@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from profit_restate.web import (
     _conclusion_for_summary,
     _parse_inputs,
@@ -39,7 +41,7 @@ def test_normalize_stem_strips_dirs_and_suffix():
 
 
 def test_list_pairs_one_row_per_stem(tmp_path, monkeypatch):
-    monkeypatch.setattr("profit_restate.web.OUT", tmp_path)
+    monkeypatch.setattr("profit_restate.web.results.OUT", tmp_path)
     (tmp_path / "688696_2023_workpaper.md").write_text("# md", encoding="utf-8")
     (tmp_path / "688696_2023_workpaper.json").write_text(
         json.dumps(
@@ -67,7 +69,7 @@ def test_list_pairs_one_row_per_stem(tmp_path, monkeypatch):
 
 
 def test_delete_pair_only_in_out(tmp_path, monkeypatch):
-    monkeypatch.setattr("profit_restate.web.OUT", tmp_path)
+    monkeypatch.setattr("profit_restate.web.results.OUT", tmp_path)
     md = tmp_path / "688696_2023_workpaper.md"
     js = tmp_path / "688696_2023_workpaper.json"
     md.write_text("md", encoding="utf-8")
@@ -135,7 +137,7 @@ def test_live_summary_formats_units():
 
 
 def test_overwrite_and_two_step_delete(tmp_path, monkeypatch):
-    monkeypatch.setattr("profit_restate.web.OUT", tmp_path)
+    monkeypatch.setattr("profit_restate.web.results.OUT", tmp_path)
     (tmp_path / "688696_2023_workpaper.md").write_text("# md", encoding="utf-8")
     assert overwrite_block_reason("688696", 2023, False)
     assert overwrite_block_reason("688696", 2023, True) is None
@@ -149,3 +151,20 @@ def test_overwrite_and_two_step_delete(tmp_path, monkeypatch):
     assert _status_line("请填写证券代码。") == "请填写证券代码。"
     assert _status_line("【配置】未配置 OPENAI_API_KEY") == "【配置】未配置 OPENAI_API_KEY"
     assert _status_line("boom") == "出错：boom"
+
+
+def test_run_progress_covers_status_only():
+    pytest.importorskip("gradio")
+    from profit_restate.web import build_app
+
+    demo = build_app()
+    run_fns = [
+        fn
+        for fn in demo.fns.values()
+        if getattr(fn, "fn", None) is not None and getattr(fn.fn, "__name__", "") == "do_run"
+    ]
+    assert len(run_fns) == 1
+    run_fn = run_fns[0]
+    assert run_fn.show_progress == "full"
+    assert run_fn.show_progress_on is not None
+    assert [c.elem_id for c in run_fn.show_progress_on] == ["run-status"]

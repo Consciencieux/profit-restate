@@ -9,14 +9,14 @@
 | 入口 | 用法 |
 | --- | --- |
 | 命令行 | `uv run profit-restate run <代码> <年份>`；`show` 查看已有结果。也可 `python -m profit_restate`。实现：`profit_restate/cli.py`。 |
-| 本地网页 | `uv sync --extra web` 后 `uv run profit-restate-web`。实现：`profit_restate/web.py`。 |
+| 本地网页 | `uv sync --extra web` 后 `uv run profit-restate-web`。实现：`profit_restate/web/`（`results.py` 结果文件、`summary.py` 摘要卡片、`app.py` Gradio）。 |
 | 启动脚本 | 仓库根目录 `./start-web.sh`（macOS / Linux）或 `start-web.bat`（Windows）：自动同步网页依赖并启动。 |
 
 上手说明见根目录 [README.md](../../README.md)。
 
 ## 目标形态
 
-一条处理过程，两个本地入口（命令行 `cli.py`、网页 `web.py`），共享同一套编排：
+一条处理过程，两个本地入口（命令行 `cli.py`、网页 `web/`），共享同一套编排：
 
 1. 取得年报并按页取出文字；写入巨潮证券简称（无则用证券代码）
 2. 程序读取利润、营业收入、费用化研发等合计（不经大模型改写）
@@ -46,7 +46,7 @@ flowchart TB
 
 | 模块 | 代码 | 预期职责 |
 | --- | --- | --- |
-| 入口 | `cli.py`、`web.py` | 调用同一编排；网页可开始分析、查看与管理 `out/`（列表按代码+年份一套一行，选中即打开并写回输入框）；已有结果覆盖须确认；分析进行中不可打开或删除；「取消排队」只取消未开始的任务 |
+| 入口 | `cli.py`、`web/` | 调用同一编排；网页可开始分析、查看与管理 `out/`（列表按代码+年份一套一行，选中即打开并写回输入框）；已有结果覆盖须确认；分析进行中不可打开或删除；进度只显示在状态栏；「取消排队」只取消未开始的任务 |
 | 编排 | `pipeline.py` | 按证券代码与年份串起各步；附注只走智能体；串联核对、还原与综合判断 |
 | 数据源 | `sources/fetch.py`、`pdf.py`、`totals.py` | 巨潮年报与证券简称、分页文字、合计读取；合计来源须写入结果说明 |
 | 智能体 | `agent/loop.py` | 选用工具提交附注字段；页码只允许来自工具返回值；`submit` 与工具返回对账；不得改已读入的合计 |
