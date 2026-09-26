@@ -80,7 +80,9 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "两项调整后仍为亏损" in md
     assert "## 指标说明" not in md
     assert "## 事实出处" in md
-    assert "引用链" not in md
+    assert "另列" not in md
+    assert "备查、不计入还原" in md
+    assert "计入损益补助合计" in md
 
 
 def test_fallback_synthesis_uses_table_bands():

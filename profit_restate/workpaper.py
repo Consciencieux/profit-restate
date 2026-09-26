@@ -215,8 +215,13 @@ def _to_markdown(p: dict[str, Any]) -> str:
         deferred_page = f.get("deferred_page", "—")
         deferred_note = str(deferred_page)
     lines += [
-        f"| 计入损益补助合计（另列） | {_w(f.get('pl_grant_total_yuan'))} | {f.get('pl_grant_page', '—')} |",
-        f"| 递延转入（另列） | {_w(deferred_amt)} | {deferred_note} |",
+        "",
+        "备查、不计入还原：",
+        "",
+        f"- 计入损益补助合计：{_w(f.get('pl_grant_total_yuan'))} 万元"
+        + (f"（第{f.get('pl_grant_page')}页）" if f.get("pl_grant_page") not in {None, "", "—"} else ""),
+        f"- 递延转入：{_w(deferred_amt)} 万元"
+        + (f"（{deferred_note}）" if deferred_note and deferred_note != "—" else ""),
         "",
     ]
     if not a_accepted and f.get("A_yuan") is not None:
