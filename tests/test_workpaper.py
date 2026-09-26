@@ -45,12 +45,15 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "不高。非经常补助不是收入的主要来源" in md
     assert "无资本化" in md
     assert "很高。高强度研发与当期亏损同时存在" in md
-    assert "## 综合判断" in md
-    assert md.index("## 待人工") < md.index("## 综合判断")
+    assert "## 指标说明" in md
+    assert md.index("## 调整后") < md.index("## 指标说明") < md.index("## 项目级补助")
+    assert "## 盈利质量审查" in md
+    assert md.index("## 待人工") < md.index("## 盈利质量审查")
     assert "研发投入很高" in md
     assert "## 事实出处" in md
     assert "引用链" not in md
     assert "简要参考意见" not in md
+    assert "## 综合判断" not in md
 
 
 def test_fallback_synthesis_uses_table_bands():
@@ -76,13 +79,13 @@ def test_fallback_synthesis_uses_table_bands():
     )
     text = fallback_synthesis(facts)
     assert "安路科技（688107）2023" in text
-    assert "自身没有赚到钱" in text
-    assert "没有把公司做成盈利" in text
-    assert "改变不了方向" in text
-    assert "没有被研发资本化抬高" in text
-    assert "投入尚未被收入覆盖" in text
-    assert "试算" in text
-    assert "调整前利润总额为" not in text
+    assert "两项调整后仍为亏损" in text
+    assert "还原利润" in text
+    assert "未资本化" in text
+    assert "研发投入强度" in text
+    assert "不得写成已核对通过" in text
+    assert "自身没有赚到钱" not in text
+    assert "投入尚未被收入覆盖" not in text
 
 
 def test_synthesis_rejects_wrong_restated_profit():
