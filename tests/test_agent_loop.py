@@ -258,3 +258,28 @@ def test_reconcile_zero_c_flags_investment_row():
     ]
     hits = reconcile_submit(submitted, log)
     assert any("资本化金额" in x for x in hits)
+
+
+def test_reconcile_pl_accepts_two_line_sum():
+    submitted = {
+        "S_nr_yuan": 1.0,
+        "S_nr_page": 10,
+        "C_yuan": 0.0,
+        "C_page": 20,
+        "pl_grant_total_yuan": 91_501_456.78,
+    }
+    log = [
+        {
+            "name": "find_pl_grant_total",
+            "result": {
+                "ok": True,
+                "page": 241,
+                "pl_grant_total_yuan": 9_150.0,
+                "pl_grant_sum_yuan": 91_501_456.78,
+                "asset_related_yuan": 29_136_652.32,
+                "benefit_related_yuan": 62_364_804.46,
+            },
+        }
+    ]
+    hits = reconcile_submit(submitted, log)
+    assert not any("计入损益补助合计" in x for x in hits)

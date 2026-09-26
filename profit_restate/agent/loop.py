@@ -293,9 +293,19 @@ def reconcile_submit(submitted: dict, tool_log: list[dict[str, Any]]) -> list[st
             else:
                 mismatches.append("提交的本期资本化金额与 find_rd_capitalization 结果不一致")
     found_pl = last.get("find_pl_grant_total")
-    if found_pl and submitted.get("pl_grant_total_yuan") is not None and found_pl.get("pl_grant_total_yuan") is not None:
-        if _off(submitted.get("pl_grant_total_yuan"), found_pl.get("pl_grant_total_yuan")):
-            mismatches.append("提交的计入损益补助合计与 find_pl_grant_total 结果不一致")
+    if found_pl and submitted.get("pl_grant_total_yuan") is not None:
+        refs = [
+            found_pl.get("pl_grant_sum_yuan"),
+            found_pl.get("pl_grant_total_yuan"),
+        ]
+        asset_v = found_pl.get("asset_related_yuan")
+        benefit_v = found_pl.get("benefit_related_yuan")
+        if asset_v is not None and benefit_v is not None:
+            refs.append(float(asset_v) + float(benefit_v))
+        refs = [x for x in refs if x is not None]
+        if refs and not any(not _off(submitted.get("pl_grant_total_yuan"), x) for x in refs):
+            if found_pl.get("pl_grant_total_yuan") is not None:
+                mismatches.append("提交的计入损益补助合计与 find_pl_grant_total 结果不一致")
 
     if pages:
         for key, label in (

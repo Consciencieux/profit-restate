@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from profit_restate.sources.totals import _line_amount, _parse_income_statement
-from profit_restate.tools.table import extract_amount_near
+from profit_restate.tools.table import (
+    extract_amount_near,
+    find_pl_grant_total,
+    find_rd_capitalization,
+)
 
 
 def test_income_statement_prefers_current_year_column():
@@ -48,3 +52,55 @@ def test_extract_amount_near_uses_first_number_after_label():
     assert hit["ok"] is True
     assert hit["amount_yuan"] == 17_249_882.39
     assert hit["page"] == 10
+
+
+def test_find_rd_empty_capex_row_is_zero():
+    pages = [
+        {
+            "page": 17,
+            "text": (
+                "研发投入情况表\n"
+                "本期费用化研发投入 114,493,874.45\n"
+                "本期资本化研发投入为空\n"
+                "研发投入合计 114,493,874.45\n"
+            ),
+        }
+    ]
+    hit = find_rd_capitalization(pages)
+    assert hit["ok"] is True
+    assert hit["C_yuan"] == 0.0
+    assert hit["C_label"] == "资本化研发投入"
+
+
+def test_find_rd_keeps_investment_row_amount():
+    pages = [
+        {
+            "page": 58,
+            "text": (
+                "研发投入情况表\n"
+                "资本化研发投入 1,899,700,374.25\n"
+                "费用化研发投入 4,012,555,580.82\n"
+            ),
+        }
+    ]
+    hit = find_rd_capitalization(pages)
+    assert hit["C_yuan"] == 1_899_700_374.25
+    assert hit["C_label"] == "资本化研发投入"
+
+
+def test_find_pl_prefers_asset_plus_benefit():
+    pages = [
+        {
+            "page": 241,
+            "text": (
+                "计入当期损益的政府补助\n"
+                "与资产相关 29,136,652.32\n"
+                "与收益相关 62,364,804.46\n"
+                "合计 9,150.00\n"
+            ),
+        }
+    ]
+    hit = find_pl_grant_total(pages)
+    assert hit["ok"] is True
+    assert hit["pl_grant_total_yuan"] == 29_136_652.32 + 62_364_804.46
+    assert hit["pl_grant_sum_yuan"] == hit["pl_grant_total_yuan"]

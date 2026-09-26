@@ -26,6 +26,28 @@ def read_page(pages: list[dict], page: int) -> dict[str, Any]:
     return {"ok": True, "page": page, "text": text, "chars": len(text)}
 
 
+_EMPTY_CELL = re.compile(r"不适用|为空|无金额|空\s|^\s*[—–\-－]+\s*$")
+_RD_CELL_STOP = re.compile(
+    r"研发投入合计|费用化研发投入|费用化研发支出|资本化的比重|本期费用化"
+)
+
+
+def _cell_after_label(text: str, label: str, *, span: int = 240) -> str | None:
+    m = _label_pattern(label).search(text)
+    if not m:
+        return None
+    window = text[m.end() : m.end() + span]
+    stop = _RD_CELL_STOP.search(window)
+    return window[: stop.start()] if stop else window[:100]
+
+
+def _empty_or_zero_cell(cell: str) -> bool:
+    snippet = cell.strip()[:80]
+    if _EMPTY_CELL.search(snippet):
+        return True
+    return _NUM.search(snippet) is None
+
+
 def extract_amount_near(
     pages: list[dict],
     page: int,
@@ -101,10 +123,16 @@ def find_rd_capitalization(pages: list[dict], hint_pages: list[int] | None = Non
         e = None
         kappa_line = None
         for label in ("资本化研发投入", "资本化研发支出"):
+            cell = _cell_after_label(text, label)
+            if cell is None:
+                continue
+            c_label = label
+            if _empty_or_zero_cell(cell):
+                c = 0.0
+                break
             hit = extract_amount_near(pages, page, label, min_abs=0, text=text)
             if hit.get("ok"):
                 c = hit["amount_yuan"]
-                c_label = label
                 break
         for label in ("费用化研发投入", "费用化研发支出"):
             hit = extract_amount_near(pages, page, label, min_abs=0, text=text)
@@ -189,12 +217,7 @@ def find_pl_grant_total(pages: list[dict], hint_pages: list[int] | None = None) 
         asset_v = asset.get("amount_yuan") if asset.get("ok") else None
         benefit_v = benefit.get("amount_yuan") if benefit.get("ok") else None
         if asset_v is not None and benefit_v is not None:
-            summed = asset_v + benefit_v
-            # If 合计 exists and is close to sum, prefer 合计; else use sum
-            if total_hit.get("ok") and abs(total_hit["amount_yuan"] - summed) < 1.0:
-                total = total_hit["amount_yuan"]
-            else:
-                total = summed
+            total = asset_v + benefit_v
         elif total_hit.get("ok"):
             total = total_hit["amount_yuan"]
 
@@ -203,6 +226,11 @@ def find_pl_grant_total(pages: list[dict], hint_pages: list[int] | None = None) 
                 "ok": True,
                 "page": page,
                 "pl_grant_total_yuan": total,
+                "pl_grant_sum_yuan": (
+                    asset_v + benefit_v
+                    if asset_v is not None and benefit_v is not None
+                    else None
+                ),
                 "asset_related_yuan": asset_v,
                 "benefit_related_yuan": benefit_v,
                 "note": "P&L grant total (note); distinct from non-recurring S_nr",
