@@ -214,16 +214,38 @@ def _to_markdown(p: dict[str, Any]) -> str:
         deferred_amt = f.get("deferred_transfer_yuan")
         deferred_page = f.get("deferred_page", "—")
         deferred_note = str(deferred_page)
-    lines += [
+    pl_total = f.get("pl_grant_total_yuan")
+    pl_page = f.get("pl_grant_page")
+    pl_page_s = (
+        f"（第{pl_page}页）" if pl_page not in {None, "", "—"} else ""
+    )
+    s_nr = f.get("S_nr_yuan")
+    s_nr_page = f.get("S_nr_page")
+    s_nr_page_s = (
+        f"（第{s_nr_page}页）" if s_nr_page not in {None, "", "—"} else ""
+    )
+    beicha: list[str] = [
         "",
-        "备查、不计入还原：",
-        "",
-        f"- 计入损益补助合计：{_w(f.get('pl_grant_total_yuan'))} 万元"
-        + (f"（第{f.get('pl_grant_page')}页）" if f.get("pl_grant_page") not in {None, "", "—"} else ""),
-        f"- 递延转入：{_w(deferred_amt)} 万元"
-        + (f"（{deferred_note}）" if deferred_note and deferred_note != "—" else ""),
+        "备查：",
         "",
     ]
+    if pl_total is not None:
+        beicha.append(
+            f"- 计入损益补助合计：{_w(pl_total)} 万元{pl_page_s}；不计入还原"
+        )
+    else:
+        beicha.append(f"- 计入损益补助合计：—；不计入还原")
+    if s_nr is not None:
+        beicha.append(
+            f"- 非经常补助：{_w(s_nr)} 万元{s_nr_page_s}；还原用此口径"
+        )
+    else:
+        beicha.append("- 非经常补助：—；还原用此口径")
+    deferred_line = f"- 递延转入：{_w(deferred_amt)} 万元"
+    if deferred_note and deferred_note != "—":
+        deferred_line += f"（{deferred_note}）"
+    beicha += [deferred_line, ""]
+    lines += beicha
     if not a_accepted and f.get("A_yuan") is not None:
         lines += [
             (

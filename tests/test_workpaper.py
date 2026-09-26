@@ -24,6 +24,8 @@ def _anluo_payload() -> dict:
             "C_page": 21,
             "A_yuan": 0.0,
             "A_page": 202,
+            "pl_grant_total_yuan": 18_722_364.26,
+            "pl_grant_page": 230,
             "policy_text": "开发阶段满足资本化条件",
             "policy_page": 135,
             "inquiry_text": "无",
@@ -81,8 +83,10 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "## 指标说明" not in md
     assert "## 事实出处" in md
     assert "另列" not in md
-    assert "备查、不计入还原" in md
-    assert "计入损益补助合计" in md
+    assert "备查：" in md
+    assert "备查、不计入还原" not in md
+    assert "计入损益补助合计：1,872.2 万元（第230页）；不计入还原" in md
+    assert "非经常补助：1,725.0 万元（第232页）；还原用此口径" in md
 
 
 def test_fallback_synthesis_uses_table_bands():

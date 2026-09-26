@@ -48,7 +48,16 @@ def test_two_measures_pending_is_chinese():
     hit = [i for i in report.pending_human if i.name == "两套政府补助口径"]
     assert hit
     assert hit[0].detail.startswith("年报口径：")
+    assert "两套不一致" in hit[0].detail
+    assert "已按非经常补助试算" in hit[0].detail
     assert "不作改数凑平" in hit[0].detail
+    assert "不得写成已核对通过" in hit[0].detail
+    assert "需选定采用哪一口径" not in hit[0].detail
+    assert "需选定" not in hit[0].detail
+    assert "需确认" not in hit[0].detail
+    assert "计入当期损益的政府补助合计为" not in hit[0].detail
+    assert "1,000,000" not in hit[0].detail
+    assert "2,000,000" not in hit[0].detail
     assert "S_nr" not in hit[0].detail
     assert "≠" not in hit[0].detail
 

@@ -135,17 +135,120 @@ def test_find_pl_skips_deferred_rollforward_page():
     assert hit["pl_grant_total_yuan"] == 8_000_000.00 + 5_134_900.00
 
 
-def test_find_rd_na_row_not_total():
+def test_find_pl_same_page_skips_liability_table_before_title():
+    """同页先负债转入、后计入损益时，只取标题后的两行。"""
     pages = [
         {
-            "page": 29,
+            "page": 148,
+            "text": (
+                "2、涉及政府补助的负债项目\n"
+                "与资产相关\n"
+                "递延收益\n"
+                "86,817,194.64\n"
+                "与收益相关\n"
+                "合计\n"
+                "248,076,033.86\n"
+                "3、计入当期损益的政府补助\n"
+                "与资产相关\n"
+                "11,012,132.30\n"
+                "与收益相关\n"
+                "9,986,604.40\n"
+                "合计\n"
+                "20,998,736.70\n"
+                "十二、与金融工具相关的风险\n"
+            ),
+        }
+    ]
+    hit = find_pl_grant_total(pages)
+    assert hit["page"] == 148
+    assert hit["asset_related_yuan"] == 11_012_132.30
+    assert hit["benefit_related_yuan"] == 9_986_604.40
+    assert abs(hit["pl_grant_total_yuan"] - 20_998_736.70) < 0.01
+
+
+def test_find_pl_two_rows_complete_before_distant_stop():
+    """两行已齐备后远处才出现 stop 短语，仍取两行加总（主路径早停，不依赖截断）。"""
+    text = (
+        "3、计入当期损益的政府补助\n"
+        "与资产相关\n"
+        "3,000,000.00\n"
+        "与收益相关\n"
+        "1,500,000.00\n"
+        "合计\n"
+        "4,500,000.00\n"
+    )
+    text += "本段为无关叙述。" * 40
+    text += (
+        "\n十二、与金融工具相关的风险\n"
+        "与资产相关\n"
+        "99,000,000.00\n"
+        "与收益相关\n"
+        "88,000,000.00\n"
+    )
+    pages = [{"page": 200, "text": text}]
+    hit = find_pl_grant_total(pages)
+    assert hit["ok"] is True
+    assert hit["page"] == 200
+    assert hit["asset_related_yuan"] == 3_000_000.00
+    assert hit["benefit_related_yuan"] == 1_500_000.00
+    assert abs(hit["pl_grant_total_yuan"] - 4_500_000.00) < 0.01
+
+
+def test_find_pl_skips_non_recurring_long_title():
+    """非经常性损益长句「计入当期损益的政府补助，但与公司…」不作标题。"""
+    pages = [
+        {
+            "page": 7,
+            "text": (
+                "计入当期损益的政府补助，但与公司正常经营业务密切相关、符合国家政策规定、\n"
+                "16,367,369.01\n"
+            ),
+        },
+        {
+            "page": 8,
+            "text": (
+                "与资产相关且持续计入\n"
+                "战略性新兴产业创新支撑工程项目\n"
+                "270,000.00\n"
+                "合计\n"
+                "21,047,822.52\n"
+            ),
+        },
+        {
+            "page": 148,
+            "text": (
+                "3、计入当期损益的政府补助\n"
+                "与资产相关\n"
+                "11,012,132.30\n"
+                "与收益相关\n"
+                "9,986,604.40\n"
+                "合计\n"
+                "20,998,736.70\n"
+            ),
+        },
+    ]
+    hit = find_pl_grant_total(pages)
+    assert hit["page"] == 148
+    assert abs(hit["pl_grant_total_yuan"] - 20_998_736.70) < 0.01
+
+
+def test_find_rd_yi_yuan_unit_scaled_to_yuan():
+    pages = [
+        {
+            "page": 58,
             "text": (
                 "研发投入情况表\n"
-                "资本化研发投入 不适用\n"
-                "费用化研发投入 400,000,000.00\n"
-                "研发投入合计 400,000,000.00\n"
+                "单位：亿元  币种：人民币\n"
+                "本期费用化研发投入\n"
+                "40.13\n"
+                "本期资本化研发投入\n"
+                "19.00\n"
+                "研发投入合计\n"
+                "59.13\n"
             ),
         }
     ]
     hit = find_rd_capitalization(pages)
-    assert hit["C_yuan"] == 0.0
+    assert hit["C_yuan"] == 19.00 * 1e8
+    assert hit["E_yuan"] == 40.13 * 1e8
+    assert hit["unit"] == "亿元"
