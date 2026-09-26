@@ -41,9 +41,9 @@ def test_ready_includes_key_numbers_and_disclaimer():
     assert "4,050.0万元" in text
     assert "不构成信用评级、信用分或授信决定" in text
     assert "供审查人员与自身判断对照" in text
-    assert "利润依不依赖补助" in text
-    assert "补助对整体收入的相对影响" in text
-    assert "研发力度" in text
+    assert "利润对补助的依赖程度" in text
+    assert "补助相对收入规模的影响" in text
+    assert "研发投入强度" in text
     assert "暂不形成意见" not in text
     assert "生成逻辑尚未实现" not in text
 

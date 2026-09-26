@@ -34,8 +34,8 @@ def test_adjusted_table_explains_each_indicator():
         }
     )
     assert "怎么看" in md
-    assert "自己赚不赚钱" in md
-    assert "利润依不依赖补助" in md
-    assert "相对整家公司收入" in md
-    assert "被资本化" in md
-    assert "研发力度" in md
+    assert "是否仍实现盈利" in md
+    assert "利润对补助的依赖程度" in md
+    assert "补助相对收入规模" in md
+    assert "未于当期计入费用" in md
+    assert "研发投入强度" in md

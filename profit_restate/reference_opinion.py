@@ -140,19 +140,25 @@ def build_reference_opinion(
     # Ratios are descriptive only; 分层口径 itself is not delivered.
     if distorted or layer == "D_S_R":
         grant_line = (
-            f"非经常补助相对利润总额的比重（D_S）为{_pct(d_s)}，用来看利润依不依赖补助；"
-            f"因利润总额为负或过小该口径失真，改报相对营业收入的比重（D_S^R）{_pct(d_s_r)}，"
-            f"用来看补助对整体收入的相对影响；"
+            f"非经常性政府补助占利润总额的比例（D_S）为{_pct(d_s)}，"
+            f"用于观察利润对补助的依赖程度；"
+            f"因利润总额为负或过小，该比例缺乏解释力，"
+            f"改报占营业收入的比例（D_S^R）{_pct(d_s_r)}，"
+            f"用于观察补助相对收入规模的影响；"
         )
     else:
         grant_line = (
-            f"非经常补助相对利润总额的比重（D_S）为{_pct(d_s)}，用来看利润依不依赖补助；"
-            f"相对营业收入的比重（D_S^R）为{_pct(d_s_r)}，用来看补助对整体收入的相对影响；"
+            f"非经常性政府补助占利润总额的比例（D_S）为{_pct(d_s)}，"
+            f"用于观察利润对补助的依赖程度；"
+            f"占营业收入的比例（D_S^R）为{_pct(d_s_r)}，"
+            f"用于观察补助相对收入规模的影响；"
         )
     paras.append(
         grant_line
-        + f"资本化占研发投入比重（κ）为{_pct(kappa)}，用来看本期研发有多少被资本化；"
-        + f"研发投入强度（ρ*）为{_pct(rho_star)}，用来看研发力度。"
+        + f"本期资本化研发占研发投入的比例（κ）为{_pct(kappa)}，"
+        + f"用于观察研发支出中未于当期计入费用的部分；"
+        + f"研发投入占营业收入的比例（ρ*）为{_pct(rho_star)}，"
+        + f"用于观察研发投入强度。"
     )
 
     pending = _pending_list(pending_human)
