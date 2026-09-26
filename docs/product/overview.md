@@ -31,11 +31,13 @@
 
 ```bash
 uv sync --python 3.12 --extra dev
-cp .env.example .env          # 可选；无接口密钥也可走固定办法抽取
+cp .env.example .env          # 必须；填写 OPENAI_API_KEY 后才能运行智能体抽取
 # 选定样本后：
 # uv run profit-restate run <CODE> <YEAR>
 # uv run profit-restate show <CODE> <YEAR>
 ```
+
+运行前必须在 `.env` 中填写 `OPENAI_API_KEY`；如使用 OpenAI 兼容接口，还需配置对应的 `OPENAI_BASE_URL`。
 
 - 底稿：`out/<CODE>_<YEAR>_workpaper.md`（及 `.json`）；当前无样例输出
 - 年报缓存：`data/cache/`（不入库）

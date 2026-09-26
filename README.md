@@ -11,10 +11,12 @@
 
 ```bash
 uv sync --python 3.12 --extra dev
-cp .env.example .env          # 可选；无 key 也可跑确定性抽取
+cp .env.example .env          # 必须；填写 OPENAI_API_KEY 后才能运行智能体抽取
 # 选定样本后：uv run profit-restate run <CODE> <YEAR>
 uv run pytest -q              # 当前无金标准用例测试
 ```
+
+运行前必须在 `.env` 中填写 `OPENAI_API_KEY`；如使用 OpenAI 兼容接口，还需配置对应的 `OPENAI_BASE_URL`。
 
 本地网页演示（可选依赖，不装不影响命令行）：
 

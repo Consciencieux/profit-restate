@@ -28,7 +28,7 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
         "source": totals.source,
         "notes": totals.notes,
     }
-    # Prefer agent when API key present; otherwise deterministic tools.
+    # Agent extraction is the main path and requires an API key.
     footnote = run_agent_loop(
         pages, code=code, year=year, totals_prefill=totals_prefill
     )

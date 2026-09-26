@@ -186,7 +186,7 @@ def _dispatch(pages: list[dict], name: str, args: dict) -> Any:
 
 
 def deterministic_footnote_extract(pages: list[dict]) -> dict:
-    """No-LLM path for CI / offline gold-standard verification."""
+    """Explicit no-LLM path for CI / offline verification; not an agent fallback."""
     nr_pages = [h["page"] for h in locate.locate_pages(pages, "non_recurring").get("hits", [])]
     rd_pages = [h["page"] for h in locate.locate_pages(pages, "rd_input").get("hits", [])]
     gg_pages = [h["page"] for h in locate.locate_pages(pages, "gov_grant").get("hits", [])]
@@ -210,7 +210,7 @@ def deterministic_footnote_extract(pages: list[dict]) -> dict:
         "inquiry_text": "无",
         "grant_projects": [],
         "citations": [],
-        "notes": "deterministic extract (no API key or agent did not submit)",
+        "notes": "deterministic extract (explicit CI/offline verification only)",
     }
     if snr.get("ok"):
         footnote["citations"].append(
@@ -227,6 +227,20 @@ def deterministic_footnote_extract(pages: list[dict]) -> dict:
     if not footnote["grant_projects"]:
         footnote["notes"] += "；附注未单列项目级清单（或未抽出）"
     return footnote
+
+
+def _raise_api_error(response: httpx.Response) -> None:
+    """Raise a user-facing Chinese error for an unsuccessful model request."""
+    if response.status_code in {401, 403}:
+        raise RuntimeError(
+            "智能体接口认证失败：密钥无效或无权，请检查 .env 中的 "
+            "OPENAI_API_KEY；如使用兼容接口，也请检查 OPENAI_BASE_URL。"
+        )
+    if response.is_error:
+        raise RuntimeError(
+            f"智能体接口请求失败（HTTP {response.status_code}）："
+            "请检查 .env 中的 OPENAI_BASE_URL、MODEL 配置及接口服务。"
+        )
 
 
 def _normalize_footnote(raw: dict) -> dict:
@@ -247,10 +261,13 @@ def run_agent_loop(
     totals_prefill: dict,
     max_steps: int = 16,
 ) -> dict:
-    """Return footnote fields. Falls back to deterministic extract if no API key."""
+    """Return footnote fields; the agent path requires a configured API key."""
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key:
-        return deterministic_footnote_extract(pages)
+        raise RuntimeError(
+            "请先在 .env 中填写 OPENAI_API_KEY；如使用兼容接口，还需检查或填写 "
+            "OPENAI_BASE_URL，配置后才能运行智能体抽取。"
+        )
 
     base = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     model = os.getenv("MODEL", "gpt-4o-mini")
@@ -270,21 +287,33 @@ def run_agent_loop(
     submitted: dict | None = None
     with httpx.Client(timeout=120.0) as client:
         for _ in range(max_steps):
-            r = client.post(
-                f"{base}/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": model,
-                    "messages": messages,
-                    "tools": TOOL_SPECS,
-                    "tool_choice": "auto",
-                },
-            )
-            r.raise_for_status()
-            msg = r.json()["choices"][0]["message"]
+            try:
+                r = client.post(
+                    f"{base}/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": model,
+                        "messages": messages,
+                        "tools": TOOL_SPECS,
+                        "tool_choice": "auto",
+                    },
+                )
+            except httpx.HTTPError as exc:
+                raise RuntimeError(
+                    "智能体接口请求失败：无法连接接口或请求超时，请检查 .env 中的 "
+                    "OPENAI_BASE_URL 和网络连接。"
+                ) from exc
+            _raise_api_error(r)
+            try:
+                msg = r.json()["choices"][0]["message"]
+            except (ValueError, KeyError, IndexError, TypeError) as exc:
+                raise RuntimeError(
+                    "智能体未完成提交：接口返回格式异常，未使用确定性回退。"
+                    "请检查模型和 .env 配置后重试。"
+                ) from exc
             messages.append(msg)
             tool_calls = msg.get("tool_calls") or []
             if not tool_calls:
@@ -310,5 +339,8 @@ def run_agent_loop(
                 break
 
     if submitted is None:
-        return deterministic_footnote_extract(pages)
+        raise RuntimeError(
+            "智能体未完成提交：模型循环结束前没有调用 "
+            "submit_footnote_fields；未使用确定性回退。请检查模型和 .env 配置后重试。"
+        )
     return _normalize_footnote(submitted)

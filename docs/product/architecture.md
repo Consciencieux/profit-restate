@@ -4,27 +4,6 @@
 
 产品主张、硬性约定与怎么跑出底稿，见 [overview.md](overview.md)。模块边界、数据源与测试约定，见 [工程文档](../engineering/README.md)。本页只说明文件放在哪里。
 
-
-### 目录职责
-
-| 路径 | 职责 | 读者 | 语言 |
-| --- | --- | --- | --- |
-| `README.md` | 一句话定位与最快上手 | 任何人 | 中文 |
-| `AGENTS.md` | 编程 Agent 阅读顺序与硬禁止 | 编程 Agent | 中文 |
-| `CONTRIBUTING.md` | 环境、测试门禁、提交与改动落点 | 贡献者 | 中文 |
-| `CHANGELOG.md` | 版本变更记录 | 所有人 | 中文 |
-| `pyproject.toml` / `uv.lock` | 包元数据、入口脚本与依赖锁定 | 开发者 / 安装工具 | 配置 |
-| `.env.example` | 可选接口密钥模板（真实 `.env` 不入库） | 开发者 | 配置 |
-| `profit_restate/` | Python 包：命令行、本地网页、流水线、数据源、工具、核对、调整、底稿导出 | 开发者 | 代码（英文标识符） |
-| `docs/` | 需要展开写的说明（产品 / 工程） | 见子目录 | 中文 |
-| `docs/product/` | 使用者视角：主张、底稿怎么读、案例验收 | 审查 / 评委 / 答辩 | 中文 |
-| `docs/engineering/` | 开发者视角：模块边界、数据源、核对与测试 | 开发者 | 中文 |
-| `tests/` | 回归与金标准用例（选定样本后补齐） | 开发者 / CI | 代码 |
-| `data/` | 运行期输入与缓存根目录 | 程序 | — |
-| `data/cache/` | 年报 PDF 与分页文本缓存（不入库） | 程序 | — |
-| `data/raw/` | 预留原始材料目录（不入库） | 程序 | — |
-| `out/` | 导出的审查底稿 Markdown / JSON（不入库） | 使用者 / 程序 | 生成物 |
-
 ### 仓库布局
 
 ```
@@ -37,7 +16,7 @@ profit-restate/
 ├── start-web.bat             # Windows 一键同步网页依赖并启动
 ├── pyproject.toml            # 包名 profit-restate、入口 CLI / 网页（optional web）
 ├── uv.lock                   # uv 依赖锁定
-├── .env.example              # 可选 API 密钥模板（复制为 .env，勿提交）
+├── .env.example              # 必填 API 密钥模板（复制为 .env，勿提交）
 ├── .gitignore                # 忽略 .venv、.env、data/cache、data/raw、out 等
 │
 ├── profit_restate/           # 主包
@@ -58,7 +37,7 @@ profit-restate/
 │   │   ├── locate.py         # 按关键词定位附注页码
 │   │   └── table.py          # 按页读回文字并就近取金额
 │   └── agent/
-│       └── loop.py           # 有密钥则请模型选用工具；否则固定办法取数
+│       └── loop.py           # 要求配置密钥，由模型选用工具抽取；不自动固定办法回退
 │
 ├── docs/
 │   ├── README.md             # 文档地图（根 README / product / engineering 分工）
