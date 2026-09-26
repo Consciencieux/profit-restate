@@ -107,7 +107,7 @@ def test_fallback_synthesis_uses_table_bands():
             "D_S_distorted": True,
             "A_accepted": True,
         },
-        pending_names=["两套政府补助口径"],
+        pending_names=["资本化摊销"],
         footnote={"pl_grant_total_yuan": 18_722_364.26},
     )
     table = fallback_table_synthesis(facts)

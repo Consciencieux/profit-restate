@@ -31,7 +31,8 @@ def test_missing_grant_projects_not_pending():
     assert report.conclusion_verified is True
 
 
-def test_two_measures_pending_is_chinese():
+def test_two_measures_not_pending_still_pass_item():
+    """两套口径差不进待核验；核对项为通过说明；结论不单独降级。"""
     report = check_pipeline(
         totals={"P": 1e8, "R": 5e8, "E": 1e7},
         footnote={
@@ -45,21 +46,17 @@ def test_two_measures_pending_is_chinese():
         },
         restate_ok=True,
     )
-    hit = [i for i in report.pending_human if i.name == "两套政府补助口径"]
+    assert not any(i.name == "两套政府补助口径" for i in report.pending_human)
+    hit = [i for i in report.items if i.name == "两套政府补助口径"]
     assert hit
-    assert hit[0].detail.startswith("年报口径：")
+    assert hit[0].ok is True
+    assert hit[0].action == "pass"
     assert "两套不一致" in hit[0].detail
-    assert "已按非经常补助试算" in hit[0].detail
     assert "不作改数凑平" in hit[0].detail
-    assert "不得写成已核对通过" in hit[0].detail
-    assert "需选定采用哪一口径" not in hit[0].detail
-    assert "需选定" not in hit[0].detail
-    assert "需确认" not in hit[0].detail
-    assert "计入当期损益的政府补助合计为" not in hit[0].detail
+    assert "不得写成已核对通过" not in hit[0].detail
     assert "1,000,000" not in hit[0].detail
     assert "2,000,000" not in hit[0].detail
-    assert "S_nr" not in hit[0].detail
-    assert "≠" not in hit[0].detail
+    # 另有项目级加总对不上，故结论仍可能降级；仅两套差本身不降级见下例
 
 
 
@@ -209,7 +206,8 @@ def test_amortization_larger_than_c_plus_e_not_flagged():
     assert dec.applied == 50_000_000.0
 
 
-def test_two_grant_measures_degrades_conclusion():
+def test_two_grant_measures_alone_does_not_degrade_conclusion():
+    """仅两套口径差：不进待核验，结论仍可已核对通过。"""
     report = check_pipeline(
         totals={"P": 1e8, "R": 5e8, "E": 1e7},
         footnote={
@@ -219,13 +217,15 @@ def test_two_grant_measures_degrades_conclusion():
             "C_page": 20,
             "A_yuan": 0.0,
             "pl_grant_total_yuan": 2_000_000.0,
-            "grant_projects": [{"name": "某项", "amount_yuan": 1.0, "page": 1}],
+            "grant_projects": [],  # 无项目清单 → 无加总待核验
         },
         restate_ok=True,
     )
-    assert report.conclusion_verified is False
+    assert not any(i.name == "两套政府补助口径" for i in report.pending_human)
+    assert report.pending_human == []
+    assert report.conclusion_verified is True
     d = report.to_dict()
-    assert d["结论已核对"] is False
+    assert d["结论已核对"] is True
     assert d["是否阻断"] is False
 
 

@@ -113,7 +113,7 @@ def test_live_summary_formats_units():
         "checker": {
             "是否阻断": False,
             "结论已核对": False,
-            "待人工": [{"名称": "两套政府补助口径"}],
+            "待人工": [{"名称": "资本化摊销"}],
         },
         "restate": {"P_star": -12_453_886.709999997, "D_S": 1.4119, "D_S_R": 0.012, "kappa": 0.0, "rho_star": 0.107},
         "totals": {"P": 30_233_123.8},
@@ -127,11 +127,11 @@ def test_live_summary_formats_units():
     assert summary["D_S"] == "141.2%"
     assert "还原利润_元" not in summary
     assert "简要参考意见" not in summary
-    assert summary["待人工核验"] == ["两套政府补助口径"]
+    assert summary["待人工核验"] == ["资本化摊销"]
     md = summary_markdown(summary)
     assert "极米科技（688696）" in md
     assert "-1,245.4万元" in md
-    assert "待人工核验：两套政府补助口径" in md
+    assert "待人工核验：资本化摊销" in md
     assert "待人工：" not in md.replace("待人工核验", "")
     assert "$D_S$" not in md
     assert "D_S" not in md

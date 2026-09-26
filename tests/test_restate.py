@@ -44,7 +44,7 @@ def test_frozen_footnote_path_computes_trial_p_star():
     }
     report = check_pipeline(totals=totals, footnote=footnote, restate_ok=True)
     assert report.blocked is False
-    assert report.conclusion_verified is False  # two grant measures
+    assert report.conclusion_verified is True  # 两套口径差不单独降级
     dec = decide_amortization(footnote, totals)
     rest = restate(
         P=float(totals["P"]),

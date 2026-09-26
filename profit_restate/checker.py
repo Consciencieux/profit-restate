@@ -45,7 +45,10 @@ class CheckReport:
 
     @property
     def conclusion_verified(self) -> bool:
-        """可否写成「已核对通过」。待人工清单空缺不降级；进入公式的口径冲突则降级。"""
+        """可否写成「已核对通过」。
+
+        待人工中仅 _DEGRADE_NAMES / 摊销疑似* 降级；两套政府补助口径差不进待核验、不单独降级。
+        """
         if self.blocked:
             return False
         return not any(_degrades_conclusion(i.name) for i in self.pending_human)
@@ -93,9 +96,9 @@ def item_detail(item: Any) -> str:
 
 
 # 这些待人工事项进入还原公式或「已核对」口径，意见不得标 ready。
+# 两套政府补助口径差不在此列：属正常并列，不进待核验、不单独降级结论。
 _DEGRADE_NAMES = frozenset(
     {
-        "两套政府补助口径",
         "资本化摊销",
         "摊销疑似抽成研发投入合计",
         "摊销疑似抽成资本化金额",
@@ -279,7 +282,7 @@ def check_pipeline(
     规则：
     - 合计缺项 → 阻断
     - 非经常补助未抽出 → 阻断
-    - 计入损益补助合计与非经常补助不一致 → 待人工短说明且结论降级（金额见调整项备查，不改数，仍可出试算）
+    - 计入损益补助合计与非经常补助不一致 → 不进待核验（两套差属正常并列；金额见调整项备查，还原用非经常、不作改数凑平；不因此单独降级结论）
     - 无项目级补助清单 → 不列入待核验（底稿项目节写「无」）
     - 有清单则加总，对不上非经常补助且对不上计入损益合计 → 待人工且结论降级
     - 有资本化但无摊销 → 待人工「资本化摊销」（还原不加回；结论降级）
@@ -480,18 +483,13 @@ def check_pipeline(
     pl_total = footnote.get("pl_grant_total_yuan")
     if s_nr is not None and pl_total is not None:
         if abs(pl_total - s_nr) > 1.0:
+            # 两套差正常并列：不进待核验、不降级结论；数字与说明在调整项备查。
             rep.items.append(
                 CheckItem(
                     "两套政府补助口径",
-                    False,
-                    _pending_detail(
-                        "report",
-                        (
-                            "两套不一致；调整后利润已按非经常补助试算；"
-                            "不作改数凑平；不得写成已核对通过。"
-                        ),
-                    ),
-                    "pending_human",
+                    True,
+                    "两套不一致；还原用非经常补助；不作改数凑平（金额见调整项备查）。",
+                    "pass",
                 )
             )
         else:
