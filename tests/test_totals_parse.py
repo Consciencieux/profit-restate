@@ -104,3 +104,48 @@ def test_find_pl_prefers_asset_plus_benefit():
     assert hit["ok"] is True
     assert hit["pl_grant_total_yuan"] == 29_136_652.32 + 62_364_804.46
     assert hit["pl_grant_sum_yuan"] == hit["pl_grant_total_yuan"]
+    assert hit["page"] == 241
+
+
+def test_find_pl_skips_deferred_rollforward_page():
+    pages = [
+        {
+            "page": 170,
+            "text": (
+                "政府补助\n"
+                "负债项目\n"
+                "本期转入其他收益\n"
+                "与资产相关 6,038,775.06\n"
+                "与收益相关 10,860,805.00\n"
+                "合计 16,899,580.06\n"
+            ),
+        },
+        {
+            "page": 176,
+            "text": (
+                "计入当期损益的政府补助\n"
+                "与资产相关 8,000,000.00\n"
+                "与收益相关 5,134,900.00\n"
+                "合计 13,134,900.00\n"
+            ),
+        },
+    ]
+    hit = find_pl_grant_total(pages)
+    assert hit["page"] == 176
+    assert hit["pl_grant_total_yuan"] == 8_000_000.00 + 5_134_900.00
+
+
+def test_find_rd_na_row_not_total():
+    pages = [
+        {
+            "page": 29,
+            "text": (
+                "研发投入情况表\n"
+                "资本化研发投入 不适用\n"
+                "费用化研发投入 400,000,000.00\n"
+                "研发投入合计 400,000,000.00\n"
+            ),
+        }
+    ]
+    hit = find_rd_capitalization(pages)
+    assert hit["C_yuan"] == 0.0

@@ -283,3 +283,35 @@ def test_reconcile_pl_accepts_two_line_sum():
     ]
     hits = reconcile_submit(submitted, log)
     assert not any("计入损益补助合计" in x for x in hits)
+
+
+def test_reconcile_pl_accepts_matching_earlier_tool_hit():
+    submitted = {
+        "S_nr_yuan": 1.0,
+        "S_nr_page": 10,
+        "C_yuan": 0.0,
+        "C_page": 20,
+        "pl_grant_total_yuan": 13_134_900.0,
+    }
+    log = [
+        {
+            "name": "find_pl_grant_total",
+            "result": {
+                "ok": True,
+                "page": 170,
+                "pl_grant_total_yuan": 16_899_580.06,
+                "pl_grant_sum_yuan": 16_899_580.06,
+            },
+        },
+        {
+            "name": "find_pl_grant_total",
+            "result": {
+                "ok": True,
+                "page": 176,
+                "pl_grant_total_yuan": 13_134_900.0,
+                "pl_grant_sum_yuan": 13_134_900.0,
+            },
+        },
+    ]
+    hits = reconcile_submit(submitted, log)
+    assert not any("计入损益补助合计" in x for x in hits)

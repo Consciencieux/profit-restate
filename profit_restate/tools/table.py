@@ -182,57 +182,88 @@ def find_non_recurring_grant(pages: list[dict], hint_pages: list[int] | None = N
     return {"ok": False, "error": "non-recurring government grant line not found"}
 
 
-def find_pl_grant_total(pages: list[dict], hint_pages: list[int] | None = None) -> dict[str, Any]:
-    """计入当期损益的政府补助合计（附注）。Title and table may span adjacent pages."""
-    by_page = {p["page"]: p["text"] for p in pages}
-    all_pages = sorted(by_page)
-    seeds = hint_pages or all_pages
+def _pl_breakdown_on_page(
+    pages: list[dict], page: int, text: str
+) -> dict[str, Any] | None:
+    """Two-line 与资产相关 / 与收益相关 on this PDF page, if a total can be formed."""
+    if "与资产相关" not in text and "与收益相关" not in text:
+        return None
+    asset = extract_amount_near(pages, page, "与资产相关", min_abs=1000, text=text)
+    benefit = extract_amount_near(pages, page, "与收益相关", min_abs=1000, text=text)
+    total_hit = extract_amount_near(pages, page, "合计", min_abs=1e6, text=text)
+    asset_v = asset.get("amount_yuan") if asset.get("ok") else None
+    benefit_v = benefit.get("amount_yuan") if benefit.get("ok") else None
+    summed = (
+        asset_v + benefit_v
+        if asset_v is not None and benefit_v is not None
+        else None
+    )
+    total = summed if summed is not None else (
+        total_hit["amount_yuan"] if total_hit.get("ok") else None
+    )
+    if total is None:
+        return None
+    return {
+        "ok": True,
+        "page": page,
+        "pl_grant_total_yuan": total,
+        "pl_grant_sum_yuan": summed,
+        "asset_related_yuan": asset_v,
+        "benefit_related_yuan": benefit_v,
+        "note": "P&L grant total (note); distinct from non-recurring S_nr",
+    }
 
-    title_pages: list[int] = []
+
+def _nearby_has_pnl_grant_title(by_page: dict[int, str], page: int) -> bool:
+    for p in (page - 1, page, page + 1):
+        if _page_has_label(by_page.get(p, ""), "计入当期损益的政府补助"):
+            return True
+    return False
+
+
+def _looks_like_deferred_rollforward(text: str) -> bool:
+    """负债项目「本期转入其他收益」表，不是计入损益补助表。"""
+    if _page_has_label(text, "计入当期损益的政府补助"):
+        return False
+    return "本期转入其他收益" in text
+
+
+def find_pl_grant_total(pages: list[dict], hint_pages: list[int] | None = None) -> dict[str, Any]:
+    """计入当期损益的政府补助合计。优先标题页两行加总，避开负债转入表。"""
+    by_page = {p["page"]: p["text"] for p in pages}
+    seeds = hint_pages or sorted(by_page)
+    title_pages = [
+        page
+        for page, text in by_page.items()
+        if _page_has_label(text, "计入当期损益的政府补助")
+    ]
     for page in seeds:
-        text = by_page.get(page, "")
-        if _page_has_label(text, "计入当期损益的政府补助") or (
-            "政府补助" in text and ("与资产相关" in text or "与收益相关" in text)
+        if page not in title_pages and (
+            "政府补助" in by_page.get(page, "")
+            and (
+                "与资产相关" in by_page.get(page, "")
+                or "与收益相关" in by_page.get(page, "")
+            )
         ):
             title_pages.append(page)
 
-    # Also scan neighbors of hint hits
     candidates: list[int] = []
     for page in title_pages or seeds:
         for p in (page - 1, page, page + 1, page + 2):
             if p in by_page and p not in candidates:
                 candidates.append(p)
 
+    ranked: list[tuple[int, int, int, dict[str, Any]]] = []
     for page in candidates:
         text = by_page[page]
-        # Prefer pages that carry the asset/benefit breakdown table
-        if "与资产相关" not in text and "与收益相关" not in text:
+        hit = _pl_breakdown_on_page(pages, page, text)
+        if hit is None:
             continue
-        asset = extract_amount_near(pages, page, "与资产相关", min_abs=1000, text=text)
-        benefit = extract_amount_near(pages, page, "与收益相关", min_abs=1000, text=text)
-        # Prefer explicit 合计 after the two lines when present
-        total_hit = extract_amount_near(pages, page, "合计", min_abs=1e6, text=text)
+        prefer = 0 if _nearby_has_pnl_grant_title(by_page, page) else 1
+        liability = 1 if _looks_like_deferred_rollforward(text) else 0
+        ranked.append((prefer, liability, page, hit))
 
-        total = None
-        asset_v = asset.get("amount_yuan") if asset.get("ok") else None
-        benefit_v = benefit.get("amount_yuan") if benefit.get("ok") else None
-        if asset_v is not None and benefit_v is not None:
-            total = asset_v + benefit_v
-        elif total_hit.get("ok"):
-            total = total_hit["amount_yuan"]
-
-        if total is not None:
-            return {
-                "ok": True,
-                "page": page,
-                "pl_grant_total_yuan": total,
-                "pl_grant_sum_yuan": (
-                    asset_v + benefit_v
-                    if asset_v is not None and benefit_v is not None
-                    else None
-                ),
-                "asset_related_yuan": asset_v,
-                "benefit_related_yuan": benefit_v,
-                "note": "P&L grant total (note); distinct from non-recurring S_nr",
-            }
-    return {"ok": False, "error": "P&L government grant note total not found"}
+    if not ranked:
+        return {"ok": False, "error": "P&L government grant note total not found"}
+    ranked.sort(key=lambda x: (x[0], x[1], x[2]))
+    return ranked[0][3]

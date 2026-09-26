@@ -249,9 +249,25 @@ def _c_from_investment_row(found_c: dict[str, Any]) -> bool:
     return label in _C_ROW_LABELS
 
 
+def _pl_amount_refs(found_pl: dict[str, Any]) -> list[Any]:
+    refs: list[Any] = [
+        found_pl.get("pl_grant_sum_yuan"),
+        found_pl.get("pl_grant_total_yuan"),
+    ]
+    asset_v = found_pl.get("asset_related_yuan")
+    benefit_v = found_pl.get("benefit_related_yuan")
+    if asset_v is not None and benefit_v is not None:
+        try:
+            refs.append(float(asset_v) + float(benefit_v))
+        except (TypeError, ValueError):
+            pass
+    return [x for x in refs if x is not None]
+
+
 def reconcile_submit(submitted: dict, tool_log: list[dict[str, Any]]) -> list[str]:
     """Compare submit fields with tool results from this run. Empty means no conflict."""
     last: dict[str, dict[str, Any]] = {}
+    pl_hits: list[dict[str, Any]] = []
     pages: set[int] = set()
     for ev in tool_log:
         name = ev.get("name")
@@ -271,6 +287,8 @@ def reconcile_submit(submitted: dict, tool_log: list[dict[str, Any]]) -> list[st
             "extract_amount_near",
         }:
             last[str(name)] = result
+        if name == "find_pl_grant_total":
+            pl_hits.append(result)
 
     mismatches: list[str] = []
 
@@ -292,20 +310,19 @@ def reconcile_submit(submitted: dict, tool_log: list[dict[str, Any]]) -> list[st
                 pass
             else:
                 mismatches.append("提交的本期资本化金额与 find_rd_capitalization 结果不一致")
-    found_pl = last.get("find_pl_grant_total")
-    if found_pl and submitted.get("pl_grant_total_yuan") is not None:
-        refs = [
-            found_pl.get("pl_grant_sum_yuan"),
-            found_pl.get("pl_grant_total_yuan"),
-        ]
-        asset_v = found_pl.get("asset_related_yuan")
-        benefit_v = found_pl.get("benefit_related_yuan")
-        if asset_v is not None and benefit_v is not None:
-            refs.append(float(asset_v) + float(benefit_v))
-        refs = [x for x in refs if x is not None]
-        if refs and not any(not _off(submitted.get("pl_grant_total_yuan"), x) for x in refs):
-            if found_pl.get("pl_grant_total_yuan") is not None:
-                mismatches.append("提交的计入损益补助合计与 find_pl_grant_total 结果不一致")
+    submitted_pl = submitted.get("pl_grant_total_yuan")
+    if submitted_pl is not None and pl_hits:
+        matched = False
+        any_total = False
+        for hit in pl_hits:
+            refs = _pl_amount_refs(hit)
+            if hit.get("pl_grant_total_yuan") is not None:
+                any_total = True
+            if refs and any(not _off(submitted_pl, x) for x in refs):
+                matched = True
+                break
+        if any_total and not matched:
+            mismatches.append("提交的计入损益补助合计与 find_pl_grant_total 结果不一致")
 
     if pages:
         for key, label in (
