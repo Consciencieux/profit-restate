@@ -10,7 +10,7 @@
 2. 文档地图：[docs/README.md](docs/README.md)；产品侧：[docs/product/](docs/product/README.md)
 3. 动公式或主张时：方案书仓 `docs/innovation.md` → `docs/design.md` → `main.tex`
 4. 预期架构与路线图：本仓 `docs/engineering/architecture.md`、`docs/engineering/roadmap.md`
-5. 运行入口（命令行 / 网页 / `start-web.*`）：本仓 `docs/engineering/architecture.md` 的「运行入口」；上手见根 `README.md`
+5. 运行入口：本仓 `docs/engineering/architecture.md`；上手命令见根 `README.md`
 
 ## 硬禁止（实现仓）
 
@@ -25,9 +25,9 @@
 | 改动 | 同步 |
 | --- | --- |
 | 公式 / $D_S$ 规则 | `profit_restate/restate.py` + 方案书 `main.tex` 与 docs |
-| 表下综合判断 / 文末审查 | `profit_restate/agent/synthesis.py` + `docs/product/`、工程架构说明 |
+| 表下综合判断 / 文末审查（实现） | `profit_restate/agent/synthesis.py` + `docs/engineering/architecture.md` |
 | 金标准断言 | `tests/` + 方案书案例节 |
-| 模块边界说明 | `docs/engineering/` |
-| 底稿字段对外说明 | `docs/product/` |
+| 模块边界 / 网页实现 / 核对实现 | `docs/engineering/` |
+| 结果说明读法 / 对外主张 | `docs/product/` |
 
 贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。

@@ -1,11 +1,11 @@
 # profit-restate
 
-科创企业政府补助与研发资本化的**利润还原**实现：主路径为须配置接口密钥的智能体附注抽取，经程序核对与固定步骤调整后导出一页底稿。
+科创企业政府补助与研发资本化的**利润还原**实现：主路径为须配置接口密钥的智能体附注抽取，经程序核对与固定步骤调整后导出一页完整结果说明。
 
 - 方案书：[Gitee](https://gitee.com/Hackintosh_HD/gonghang-cup) · [GitHub](https://github.com/Consciencieux/gonghang-cup)
 - 演示样本：待补（公司列表为空，待重新选定后再写入用例）
 
-**产品说明（仓库简介、硬规则、底稿怎么用）→ [docs/product/](docs/product/README.md)**（建议先读 [overview.md](docs/product/overview.md)）
+**产品说明（仓库简介、结果说明怎么用）→ [docs/product/](docs/product/README.md)**（建议先读 [overview.md](docs/product/overview.md)）
 
 ## 快速开始
 
@@ -29,17 +29,17 @@ uv run profit-restate-web
 
 也可以使用仓库根目录的跨平台启动脚本：
 - macOS / Linux：在仓库根目录终端运行 `./start-web.sh`。
-- Windows（双击）：在文件管理器中双击 `start-web.bat`。
+- Windows（双击）：在文件管理器中双击 `start-web.bat`（须保持 CRLF；依赖同步或启动失败时会 pause，避免窗口闪退）。
 - Windows（终端）：在仓库根目录运行 `start-web.bat`。
 
-网页可「开始分析」，在「本地已有结果」中选中打开，并下载 / 删除 `out/` 下的结果。已有同一年报结果时须勾选「允许覆盖已有结果」。结果会保存为 `out/代码_年份_workpaper.md`（及同名 `.json`）；年报缓存在 `data/cache/`（均不入库）。分析进行中不能改列表或删除。「取消排队」只取消尚未开始的任务。
+网页分区与结果区用法见 [docs/product/overview.md](docs/product/overview.md)。结果保存为 `out/代码_年份_workpaper.md`（及同名 `.json`）；年报缓存在 `data/cache/`（均不入库）。
 
 ## 读哪里
 
 | 文件 / 目录 | 职责 |
 | --- | --- |
 | **本 README** | 一句话定位 + 最快上手 |
-| [docs/product/](docs/product/README.md) | **产品文档**（简介、主张、底稿、案例） |
+| [docs/product/](docs/product/README.md) | **产品文档**（简介、主张、结果说明、案例） |
 | [docs/engineering/](docs/engineering/README.md) | 工程文档（模块、数据源、测试） |
 | [docs/README.md](docs/README.md) | 文档地图 |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | 如何改代码、测试、提交 |

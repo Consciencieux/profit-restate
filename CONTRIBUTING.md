@@ -5,7 +5,7 @@
 ## 环境
 
 - **uv** + Python **3.12**（`<3.14`）
-- 密钥：`.env.example` → `.env`（勿提交）；运行智能体抽取必须填写，无密钥不会退回关键词取数
+- 密钥：`.env.example` → `.env`（勿提交）；智能体抽取须填密钥，细则见 [AGENTS.md](AGENTS.md)
 
 ```bash
 uv sync --python 3.12 --extra dev
@@ -28,11 +28,11 @@ uv run pytest -q
 | 代码 | `profit_restate/` |
 | 测试 | `tests/` |
 | 工程说明 | `docs/engineering/` |
-| 产品 / 底稿说明 | `docs/product/` |
+| 产品 / 结果说明 | `docs/product/` |
 | 方案主张与公式叙事 | 方案书仓 `gonghang-cup`（本仓只跟实现） |
 
 公式或字段口径：先改方案书，再改本仓代码与 `docs/`，并记入 `CHANGELOG.md`。
 
 ## 行为边界
 
-本原型服务竞赛演示与可复核底稿，不替代银行授信，不输出违约概率或信用分。
+本原型服务竞赛演示与可复核结果说明，不替代银行授信，不输出违约概率或信用分。
