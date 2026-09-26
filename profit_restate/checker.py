@@ -40,7 +40,15 @@ class CheckReport:
             "核对项": [_item_to_export(i) for i in self.items],
             "待人工": [_item_to_export(i) for i in self.pending_human],
             "是否阻断": self.blocked,
+            "结论已核对": self.conclusion_verified,
         }
+
+    @property
+    def conclusion_verified(self) -> bool:
+        """可否写成「已核对通过」。待人工清单空缺不降级；进入公式的口径冲突则降级。"""
+        if self.blocked:
+            return False
+        return not any(_degrades_conclusion(i.name) for i in self.pending_human)
 
 
 def _item_to_export(item: CheckItem) -> dict[str, Any]:
@@ -84,6 +92,48 @@ def item_detail(item: Any) -> str:
     return str(getattr(item, "detail", None) or "")
 
 
+# 这些待人工事项进入还原公式或「已核对」口径，意见不得标 ready。
+_DEGRADE_NAMES = frozenset(
+    {
+        "两套政府补助口径",
+        "资本化摊销",
+        "摊销疑似抽成研发投入合计",
+        "摊销疑似抽成资本化金额",
+        "摊销疑似抽成费用化研发",
+        "项目级补助明细加总",
+        "非经常补助缺页码",
+        "本期资本化缺页码",
+    }
+)
+
+
+def _degrades_conclusion(name: str) -> bool:
+    n = (name or "").strip()
+    return n in _DEGRADE_NAMES or n.startswith("摊销疑似")
+
+
+def conclusion_verified_from_checker_dict(d: dict[str, Any] | None) -> bool:
+    """Read 结论已核对; derive from pending names if older JSON lacks the key."""
+    if not d:
+        return False
+    if "结论已核对" in d:
+        return bool(d.get("结论已核对"))
+    if blocked_from_checker_dict(d):
+        return False
+    return not any(_degrades_conclusion(item_name(i)) for i in pending_from_checker_dict(d))
+
+
+def _rollforward_discloses_zero_amortization(footnote: dict) -> bool:
+    """开发支出本期减少两栏均为 0/空，视为已披露本期摊销为 0。"""
+    if footnote.get("A_rollforward_empty") is True:
+        return True
+    to_intan = footnote.get("A_to_intangible_yuan")
+    to_pnl = footnote.get("A_to_pnl_yuan")
+    if to_intan is None or to_pnl is None:
+        return False
+    return abs(float(to_intan)) <= 1.0 and abs(float(to_pnl)) <= 1.0
+
+
 _TOTAL_LABELS = {
     "P": "利润总额",
     "R": "营业收入",
@@ -103,7 +153,7 @@ class AmortizationDecision:
     extracted: float | None
     applied: float
     accepted: bool
-    reject_reason: str | None  # None | missing | looks_like_rd_total | looks_like_C | looks_like_E
+    reject_reason: str | None  # None | missing | disclosed_zero | looks_like_rd_total | looks_like_C | looks_like_E
     c_plus_e: float | None = None
     tolerance: float | None = None
     page: Any = None
@@ -123,6 +173,14 @@ def decide_amortization(footnote: dict, totals: dict) -> AmortizationDecision:
     page = footnote.get("A_page")
 
     if c is not None and float(c) > 0 and a is None:
+        if _rollforward_discloses_zero_amortization(footnote):
+            return AmortizationDecision(
+                extracted=0.0,
+                applied=0.0,
+                accepted=True,
+                reject_reason="disclosed_zero",
+                page=page or footnote.get("dev_expend_page"),
+            )
         return AmortizationDecision(
             extracted=None,
             applied=0.0,
@@ -204,10 +262,14 @@ def check_pipeline(
     规则：
     - 合计缺项 → 阻断
     - 非经常补助未抽出 → 阻断
-    - 计入损益补助合计与非经常补助不一致 → 待人工（并列列出，不改数）
-    - 无项目级补助清单 → 待人工
-    - 有资本化但无摊销 → 待人工「资本化摊销」（还原不加回；底稿仍可写未抽出）
-    - 摊销≈C+E（或≈C、≈E）→ 待人工「摊销疑似…」（保留抽出数，还原不加回，不得悄悄改数）
+    - 计入损益补助合计与非经常补助不一致 → 待人工且结论降级（并列列出，不改数，仍可出试算）
+    - 无项目级补助清单 → 待人工（不降级还原结论）
+    - 有清单则加总，对不上非经常补助且对不上计入损益合计 → 待人工且结论降级
+    - 有资本化但无摊销 → 待人工「资本化摊销」（还原不加回；结论降级）
+    - 开发支出本期减少两栏为空 → 视为已披露摊销 0，可采信
+    - 摊销≈C+E（或≈C、≈E）→ 待人工「摊销疑似…」（保留抽出数，还原不加回，结论降级）
+    - 金额有数无页码 → 待人工且结论降级
+    - 资本化政策疑似补助政策、两条递延口径不一致 → 待人工（不降级还原）
     """
     rep = CheckReport()
 
@@ -248,6 +310,15 @@ def check_pipeline(
                 "pass",
             )
         )
+        if footnote.get("S_nr_page") is None:
+            rep.items.append(
+                CheckItem(
+                    "非经常补助缺页码",
+                    False,
+                    "已抽出非经常性政府补助金额，但无工具页码，不得写成已核对通过。",
+                    "pending_human",
+                )
+            )
 
     c = footnote.get("C_yuan")
     if c is None:
@@ -270,6 +341,15 @@ def check_pipeline(
                 "pass",
             )
         )
+        if footnote.get("C_page") is None:
+            rep.items.append(
+                CheckItem(
+                    "本期资本化缺页码",
+                    False,
+                    "已抽出本期资本化研发金额，但无工具页码，不得写成已核对通过。",
+                    "pending_human",
+                )
+            )
 
     dec = decide_amortization(footnote, totals)
     a = footnote.get("A_yuan")
@@ -331,12 +411,15 @@ def check_pipeline(
             )
         )
     else:
-        a_show = dec.applied
+        if dec.reject_reason == "disclosed_zero":
+            amort_detail = "开发支出本期减少「确认为无形资产 / 转入当期损益」为空，按已披露摊销 0 采信，不加回。"
+        else:
+            amort_detail = f"资本化摊销 {_yuan_zh(dec.applied)} 已采信并计入还原{page_note}。"
         rep.items.append(
             CheckItem(
                 "资本化摊销",
                 True,
-                f"资本化摊销 {_yuan_zh(a_show)} 已采信并计入还原{page_note}。",
+                amort_detail,
                 "pass",
             )
         )
@@ -347,11 +430,12 @@ def check_pipeline(
             rep.items.append(
                 CheckItem(
                     "两套政府补助口径",
-                    True,
+                    False,
                     (
                         f"计入当期损益的政府补助合计为 {_yuan_zh(pl_total)}，"
                         f"非经常性损益中的政府补助为 {_yuan_zh(s_nr)}，二者不一致；"
-                        "结果说明中已并列列出，不作改数凑平，需人工判断采用哪一口径。"
+                        "结果说明中已并列列出，不作改数凑平。"
+                        "调整后利润仅作试算，不得写成已核对通过，需人工判断采用哪一口径。"
                     ),
                     "pending_human",
                 )
@@ -383,6 +467,77 @@ def check_pipeline(
                 True,
                 f"已抽出 {len(projects)} 个补助项目。",
                 "pass",
+            )
+        )
+        amounts = [p.get("amount_yuan") for p in projects if isinstance(p, dict)]
+        if any(x is None for x in amounts):
+            rep.items.append(
+                CheckItem(
+                    "项目级补助明细加总",
+                    False,
+                    "项目级清单中有条目缺少金额，无法与附注合计核对。",
+                    "pending_human",
+                )
+            )
+        else:
+            summed = sum(float(x) for x in amounts)
+            refs: list[tuple[str, float]] = []
+            if s_nr is not None:
+                refs.append(("非经常性政府补助", float(s_nr)))
+            if pl_total is not None:
+                refs.append(("计入损益补助合计", float(pl_total)))
+            if refs and not any(abs(summed - val) <= 1.0 for _, val in refs):
+                shown = "、".join(f"{lab} {_yuan_zh(val)}" for lab, val in refs)
+                rep.items.append(
+                    CheckItem(
+                        "项目级补助明细加总",
+                        False,
+                        (
+                            f"项目明细加总为 {_yuan_zh(summed)}，"
+                            f"与{shown}均相差超过 1 元；"
+                            "不得改数凑平，调整后利润仅作试算。"
+                        ),
+                        "pending_human",
+                    )
+                )
+            elif refs:
+                matched = next(lab for lab, val in refs if abs(summed - val) <= 1.0)
+                rep.items.append(
+                    CheckItem(
+                        "项目级补助明细加总",
+                        True,
+                        f"项目明细加总 {_yuan_zh(summed)} 与{matched}一致。",
+                        "pass",
+                    )
+                )
+
+    policy = str(footnote.get("policy_text") or "")
+    if policy.strip():
+        grantish = any(k in policy for k in ("政府补助", "与资产相关", "与收益相关", "递延收益"))
+        rdish = any(k in policy for k in ("开发阶段", "研究阶段", "资本化条件", "开发支出", "内部研究开发"))
+        if grantish and not rdish:
+            rep.items.append(
+                CheckItem(
+                    "资本化政策疑似抽成补助政策",
+                    False,
+                    "「资本化政策」栏摘到的是政府补助会计政策，不是研发资本化条件；需人工改挂或重抽。",
+                    "pending_human",
+                )
+            )
+
+    asset_oi = footnote.get("asset_related_other_income_yuan")
+    deferred = footnote.get("deferred_transfer_yuan")
+    if asset_oi is not None and deferred is not None and abs(float(asset_oi) - float(deferred)) > 1.0:
+        rep.items.append(
+            CheckItem(
+                "递延转入口径",
+                False,
+                (
+                    f"与资产相关计入其他收益为 {_yuan_zh(float(asset_oi))}，"
+                    f"负债项目本期转入其他收益为 {_yuan_zh(float(deferred))}，二者不是同一行；"
+                    "结果说明优先列前者，需人工确认。"
+                ),
+                "pending_human",
             )
         )
 

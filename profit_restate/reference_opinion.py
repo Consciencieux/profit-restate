@@ -9,6 +9,7 @@ from typing import Any
 
 from profit_restate.checker import (
     blocked_from_checker_dict,
+    conclusion_verified_from_checker_dict,
     item_name,
     pending_from_checker_dict,
 )
@@ -60,9 +61,11 @@ def build_reference_opinion(
     restate: dict[str, Any] | None = None,
     pending_human: list | None = None,
 ) -> dict[str, str]:
-    """Build ``{"status": "ready"|"withheld", "text": "..."}`` from verified numbers.
+    """Build ``{"status": "ready"|"degraded"|"withheld", "text": "..."}`` from verified numbers.
 
-    Ready only when restatement dict is complete and checker is not blocked.
+    Ready only when restatement dict is complete, checker is not blocked,
+    and no conclusion-degrading pending item remains.
+    Degraded keeps the trial numbers but must not be read as 已核对通过.
     Otherwise return the fixed withheld sentence (innovation.md).
     """
     del totals, footnote  # reserved for future factual lines; numbers come from restate
@@ -74,6 +77,11 @@ def build_reference_opinion(
 
     if blocked or not isinstance(restate, dict) or restate.get("P_star") is None:
         return {"status": "withheld", "text": _WITHHELD_TEXT}
+
+    verified = conclusion_verified_from_checker_dict(checker)
+    a_accepted = bool(restate.get("A_accepted", True))
+    if not a_accepted:
+        verified = False
 
     code_s = str(code).strip()
     name_s = (name or "").strip()
@@ -97,7 +105,17 @@ def build_reference_opinion(
     distorted = bool(restate.get("D_S_distorted"))
 
     paras: list[str] = []
-    if a_accepted:
+    if not verified and a_accepted:
+        paras.append(
+            f"对{label}，核对尚未全部通过，下列还原利润仅为试算（结论降级），"
+            f"不得写成已核对通过。"
+        )
+        paras.append(
+            f"调整前利润总额为{_wan(p)}万元；"
+            f"扣除非经常性政府补助{_wan(s_nr)}万元、本期资本化研发{_wan(c)}万元，"
+            f"并按摊销{_wan(a_applied)}万元加回后，试算还原利润为{_wan(p_star)}万元。"
+        )
+    elif a_accepted:
         paras.append(
             f"对{label}，在合计与附注相关字段已完成程序核对的前提下，"
             f"按固定规则对已核实输入做两项调整，形成如下事实摘要。"
@@ -119,11 +137,11 @@ def build_reference_opinion(
             f"还原利润按不加回摊销计算为{_wan(p_star)}万元。"
         )
 
-    # Optional ratios — report numbers only, no judgment
+    # Ratios are descriptive only; 分层口径 itself is not delivered.
     if distorted or layer == "D_S_R":
         grant_line = (
             f"非经常补助相对利润总额的比重（D_S）为{_pct(d_s)}，"
-            f"因该口径失真，分层改用相对营业收入的比重（D_S^R）{_pct(d_s_r)}；"
+            f"因利润总额为负或过小该口径失真，改报相对营业收入的比重（D_S^R）{_pct(d_s_r)}；"
         )
     else:
         grant_line = (
@@ -154,4 +172,5 @@ def build_reference_opinion(
             )
 
     paras.append(_DISCLAIMER)
-    return {"status": "ready", "text": "\n\n".join(paras)}
+    status = "ready" if verified else "degraded"
+    return {"status": status, "text": "\n\n".join(paras)}

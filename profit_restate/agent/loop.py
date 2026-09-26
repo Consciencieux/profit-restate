@@ -131,6 +131,11 @@ TOOL_SPECS = [
                     "pl_grant_page": {"type": ["integer", "null"]},
                     "deferred_transfer_yuan": {"type": ["number", "null"]},
                     "deferred_page": {"type": ["integer", "null"]},
+                    "asset_related_other_income_yuan": {"type": ["number", "null"]},
+                    "asset_related_other_income_page": {"type": ["integer", "null"]},
+                    "A_to_intangible_yuan": {"type": ["number", "null"]},
+                    "A_to_pnl_yuan": {"type": ["number", "null"]},
+                    "A_rollforward_empty": {"type": "boolean"},
                     "policy_text": {"type": "string"},
                     "inquiry_text": {"type": "string"},
                     "grant_projects": {
@@ -162,10 +167,13 @@ SYSTEM = """你是科创年报附注抽取编排器。硬规则：
 2. 你只处理附注异质字段：S_nr、C、A、计入损益补助合计（另列）、递延转入、项目级补助、政策句、问询函。
 3. 页码只能来自工具返回值，禁止臆造。
 4. 计入损益补助合计与非经常补助 S_nr 是两套口径：并列提交，禁止改数凑平。
-5. 没有项目级清单时 grant_projects 交空数组，notes 写明「附注未单列」。
+5. 没有逐项目清单时：若附注已拆「与资产相关 / 与收益相关」两行，把这两行写入 grant_projects；否则交空数组，notes 写明「附注未单列」。
 6. 完成后必须调用 submit_footnote_fields。
 7. 优先 locate_pages 定位，再用 find_rd_capitalization / find_non_recurring_grant / find_pl_grant_total 抽取；避免对募集资金等无关章节盲目 read_page。
 8. 一旦必填项 S_nr、C 及其页码已齐，立即调用 submit_footnote_fields；可选字段可为 null 或空，勿继续翻页。
+9. policy_text 只摘研发资本化 / 开发阶段资本化条件，禁止把「政府补助」会计政策写入该栏。
+10. 递延转入优先填「与资产相关的政府补助确认的其他收益」到 asset_related_other_income_yuan；负债项目「本期转入其他收益合计」放到 deferred_transfer_yuan，二者不要混成一个数。
+11. 开发支出表「本期减少：确认为无形资产 / 转入当期损益」为空或 0，则 A_yuan=0，并设 A_rollforward_empty=true、A_to_intangible_yuan=0、A_to_pnl_yuan=0，页码用该表页。不要把「研发投入合计」或费用化里的折旧摊销当作资本化摊销。
 """
 
 # read_page 写入对话时的正文截断长度（避免上下文被长页淹没）

@@ -9,6 +9,7 @@ from typing import Any
 
 from profit_restate.checker import (
     blocked_from_checker_dict,
+    conclusion_verified_from_checker_dict,
     item_name,
     pending_from_checker_dict,
 )
@@ -44,6 +45,7 @@ def _summary_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "年份": payload["year"],
         "名称": payload.get("name"),
         "核对是否阻断": blocked_from_checker_dict(checker),
+        "结论已核对": conclusion_verified_from_checker_dict(checker),
         "待人工项": [item_name(i) for i in pending_from_checker_dict(checker)],
         "还原利润_元": (payload.get("restate") or {}).get("P_star"),
         "D_S": (payload.get("restate") or {}).get("D_S"),
@@ -73,6 +75,7 @@ def _summary_from_files(
             summary.update(
                 {
                     "核对是否阻断": blocked_from_checker_dict(checker),
+                    "结论已核对": conclusion_verified_from_checker_dict(checker),
                     "待人工项": [item_name(i) for i in pending],
                     "还原利润_元": rest.get("P_star"),
                     "D_S": rest.get("D_S"),
@@ -284,6 +287,7 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
             summary.update(
                 {
                     "核对是否阻断": blocked_from_checker_dict(checker),
+                    "结论已核对": conclusion_verified_from_checker_dict(checker),
                     "待人工项": [item_name(i) for i in pending],
                     "还原利润_元": rest.get("P_star"),
                     "D_S": rest.get("D_S"),

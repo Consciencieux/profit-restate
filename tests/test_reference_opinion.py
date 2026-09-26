@@ -171,10 +171,35 @@ def test_ready_when_amortization_not_accepted_downgrades_wording():
         },
         restate=rest,
     )
-    assert out["status"] == "ready"
+    assert out["status"] == "degraded"
     text = out["text"]
     assert "摊销未采信" in text
     assert "未加入还原" in text
     assert "加回摊销10,369.8万元" not in text
     assert "结论降级" in text
+
+
+def test_degraded_when_two_grant_measures_pending():
+    rest = _complete_restate()
+    out = build_reference_opinion(
+        code="688000",
+        year=2023,
+        name="示例科技",
+        checker={
+            "是否阻断": False,
+            "结论已核对": False,
+            "待人工": [
+                {
+                    "名称": "两套政府补助口径",
+                    "说明": "不一致",
+                    "是否通过": False,
+                    "处理": "待人工",
+                }
+            ],
+        },
+        restate=rest,
+    )
+    assert out["status"] == "degraded"
+    assert "不得写成已核对通过" in out["text"]
+    assert "试算" in out["text"]
 

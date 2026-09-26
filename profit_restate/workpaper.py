@@ -57,13 +57,9 @@ def _to_markdown(p: dict[str, Any]) -> str:
     pending = pending_from_checker_dict(c)
     blocked = blocked_from_checker_dict(c)
 
-    layer = "—"
-    layer_note = ""
-    if isinstance(r, dict) and r:
-        layer = str(r.get("layer_metric") or "—")
-        if r.get("D_S_distorted"):
-            layer_note = "（$D_S$ 失真，改用 $D_S^{R}$）"
-    elif blocked or r is None:
+    layer = "尚未完成"
+    layer_note = "（行业分位 / 四象限未纳入主路径）"
+    if blocked or r is None:
         layer = "无法还原（输入不全）"
         layer_note = ""
 
@@ -99,9 +95,20 @@ def _to_markdown(p: dict[str, Any]) -> str:
         a_accepted = True
     a_note = "已采信" if a_accepted else "未采信，不加回"
     lines.append(f"| 摊销计入还原 | {_w(a_applied)} | {a_note} |")
+    deferred_amt = f.get("asset_related_other_income_yuan")
+    deferred_page = f.get("asset_related_other_income_page")
+    deferred_note = ""
+    if deferred_amt is not None:
+        deferred_note = "与资产相关计入其他收益"
+        if deferred_page is not None:
+            deferred_note = f"{deferred_page}；{deferred_note}"
+    else:
+        deferred_amt = f.get("deferred_transfer_yuan")
+        deferred_page = f.get("deferred_page", "—")
+        deferred_note = str(deferred_page)
     lines += [
         f"| 计入损益补助合计（另列） | {_w(f.get('pl_grant_total_yuan'))} | {f.get('pl_grant_page', '—')} |",
-        f"| 递延转入（另列） | {_w(f.get('deferred_transfer_yuan'))} | {f.get('deferred_page', '—')} |",
+        f"| 递延转入（另列） | {_w(deferred_amt)} | {deferred_note} |",
         "",
     ]
     if not a_accepted and f.get("A_yuan") is not None:

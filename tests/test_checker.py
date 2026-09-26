@@ -208,3 +208,125 @@ def test_amortization_larger_than_c_plus_e_not_flagged():
     assert dec.accepted is True
     assert dec.applied == 50_000_000.0
 
+
+def test_two_grant_measures_degrades_conclusion():
+    report = check_pipeline(
+        totals={"P": 1e8, "R": 5e8, "E": 1e7},
+        footnote={
+            "S_nr_yuan": 1_000_000.0,
+            "S_nr_page": 10,
+            "C_yuan": 0.0,
+            "C_page": 20,
+            "A_yuan": 0.0,
+            "pl_grant_total_yuan": 2_000_000.0,
+            "grant_projects": [{"name": "某项", "amount_yuan": 1.0, "page": 1}],
+        },
+        restate_ok=True,
+    )
+    assert report.conclusion_verified is False
+    d = report.to_dict()
+    assert d["结论已核对"] is False
+    assert d["是否阻断"] is False
+
+
+def test_project_sum_mismatch_pending():
+    report = check_pipeline(
+        totals={"P": 1e8, "R": 5e8, "E": 1e7},
+        footnote={
+            "S_nr_yuan": 1_000_000.0,
+            "S_nr_page": 10,
+            "C_yuan": 0.0,
+            "C_page": 20,
+            "A_yuan": 0.0,
+            "pl_grant_total_yuan": 1_000_000.0,
+            "grant_projects": [
+                {"name": "甲", "amount_yuan": 100_000.0, "page": 1},
+                {"name": "乙", "amount_yuan": 200_000.0, "page": 1},
+            ],
+        },
+        restate_ok=True,
+    )
+    hit = [i for i in report.pending_human if i.name == "项目级补助明细加总"]
+    assert hit
+    assert report.conclusion_verified is False
+
+
+def test_project_sum_matches_pl_total():
+    report = check_pipeline(
+        totals={"P": 1e8, "R": 5e8, "E": 1e7},
+        footnote={
+            "S_nr_yuan": 1_000_000.0,
+            "S_nr_page": 10,
+            "C_yuan": 0.0,
+            "C_page": 20,
+            "A_yuan": 0.0,
+            "pl_grant_total_yuan": 1_000_000.0,
+            "grant_projects": [
+                {"name": "与资产相关", "amount_yuan": 300_000.0, "page": 195},
+                {"name": "与收益相关", "amount_yuan": 700_000.0, "page": 195},
+            ],
+        },
+        restate_ok=True,
+    )
+    assert not any(i.name == "项目级补助明细加总" and i.action == "pending_human" for i in report.items)
+    assert report.conclusion_verified is True
+
+
+def test_rollforward_empty_accepts_zero_amortization():
+    totals = {"P": 1e8, "R": 5e8, "E": 1e7}
+    footnote = {
+        "S_nr_yuan": 1e6,
+        "S_nr_page": 10,
+        "C_yuan": 2e6,
+        "C_page": 20,
+        "A_yuan": None,
+        "A_to_intangible_yuan": 0.0,
+        "A_to_pnl_yuan": 0.0,
+        "pl_grant_total_yuan": 1e6,
+        "grant_projects": [{"name": "某项", "amount_yuan": 1e6, "page": 1}],
+    }
+    dec = decide_amortization(footnote, totals)
+    assert dec.accepted is True
+    assert dec.applied == 0.0
+    assert dec.reject_reason == "disclosed_zero"
+    report = check_pipeline(totals=totals, footnote=footnote, restate_ok=True)
+    assert not any(i.name == "资本化摊销" and i.action == "pending_human" for i in report.items)
+    assert report.conclusion_verified is True
+
+
+def test_policy_grant_text_pending_does_not_degrade():
+    report = check_pipeline(
+        totals={"P": 1e8, "R": 5e8, "E": 1e7},
+        footnote={
+            "S_nr_yuan": 1e6,
+            "S_nr_page": 10,
+            "C_yuan": 0.0,
+            "C_page": 20,
+            "A_yuan": 0.0,
+            "pl_grant_total_yuan": 1e6,
+            "grant_projects": [{"name": "某项", "amount_yuan": 1e6, "page": 1}],
+            "policy_text": "政府补助包括与资产相关和与收益相关的政府补助。采用总额法确认为递延收益。",
+        },
+        restate_ok=True,
+    )
+    assert any(i.name == "资本化政策疑似抽成补助政策" for i in report.pending_human)
+    assert report.conclusion_verified is True
+
+
+def test_missing_page_degrades():
+    report = check_pipeline(
+        totals={"P": 1e8, "R": 5e8, "E": 1e7},
+        footnote={
+            "S_nr_yuan": 1e6,
+            "S_nr_page": None,
+            "C_yuan": 0.0,
+            "C_page": 20,
+            "A_yuan": 0.0,
+            "pl_grant_total_yuan": 1e6,
+            "grant_projects": [{"name": "某项", "amount_yuan": 1e6, "page": 1}],
+        },
+        restate_ok=True,
+    )
+    assert any(i.name == "非经常补助缺页码" for i in report.pending_human)
+    assert report.conclusion_verified is False
+
