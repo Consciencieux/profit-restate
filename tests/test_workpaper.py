@@ -24,6 +24,9 @@ def _anluo_payload() -> dict:
             "C_page": 21,
             "A_yuan": 0.0,
             "A_page": 202,
+            "policy_text": "开发阶段满足资本化条件",
+            "policy_page": 135,
+            "inquiry_text": "无",
         },
         "restate": {
             "P": -197_188_000,
@@ -51,8 +54,16 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "不高。非经常补助不是收入的主要来源" in md
     assert "无资本化" in md
     assert "很高。高强度研发与当期亏损同时存在" in md
-    assert "### 综合判断" in md
-    assert md.index("## 调整后") < md.index("### 综合判断") < md.index("## 项目级补助")
+    assert "### 综合判断" not in md
+    assert "综合判断：" in md
+    assert md.index("## 调整后") < md.index("综合判断：") < md.index("## 项目级补助")
+    assert "## 资本化依据" in md
+    assert "摘自年报第135页" in md
+    assert "开发阶段满足资本化条件" in md
+    assert "## 年报中的问询回复" in md
+    assert "未摘到与补助或资本化有关的问询回复" in md
+    assert "## 政策 / 问询" not in md
+    assert "问询函：无" not in md
     assert "东方财富利润表" in md
     assert "eastmoney_tabular" not in md
     assert "## 盈利质量审查" in md

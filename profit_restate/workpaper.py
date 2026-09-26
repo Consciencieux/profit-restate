@@ -152,6 +152,17 @@ def _source_label(source: Any) -> str:
     return _SOURCE_ZH.get(key, "合计来源未标明")
 
 
+def _page_note(page: Any) -> str:
+    if page is None or page == "" or page == "—":
+        return ""
+    return f"摘自年报第{page}页。"
+
+
+def _inquiry_empty(text: Any) -> bool:
+    s = str(text or "").strip()
+    return s in {"", "无", "（未抽出）", "未抽出"}
+
+
 def _to_markdown(p: dict[str, Any]) -> str:
     t = p.get("totals") or {}
     f = p.get("footnote") or {}
@@ -233,10 +244,11 @@ def _to_markdown(p: dict[str, Any]) -> str:
             "",
         ]
         table_syn = (p.get("synthesis") or "").strip()
-        if table_syn:
-            lines += ["### 综合判断", "", table_syn, ""]
-        else:
-            lines += ["### 综合判断", "", "已还原指标，但综合判断未生成。", ""]
+        if not table_syn:
+            table_syn = "已还原指标，但综合判断未生成。"
+        if not table_syn.startswith("综合判断"):
+            table_syn = f"综合判断：{table_syn}"
+        lines += [table_syn, ""]
     else:
         lines += [
             "**无法还原（输入不全）** — 核对器已拦截或缺必要字段；见「待人工核验」。",
@@ -257,10 +269,39 @@ def _to_markdown(p: dict[str, Any]) -> str:
 
     lines += [
         "",
-        "## 政策 / 问询",
+        "## 资本化依据",
         "",
-        f"- 资本化政策：{f.get('policy_text') or '（未抽出）'}",
-        f"- 问询函：{f.get('inquiry_text') or '无'}",
+        "用于对照本期资本化是否有政策依据。",
+        "",
+    ]
+    policy = str(f.get("policy_text") or "").strip()
+    if policy:
+        note = _page_note(f.get("policy_page"))
+        if note:
+            lines.append(note)
+            lines.append("")
+        lines.append(policy)
+    else:
+        lines.append("年报中未抽出研发资本化条件。")
+
+    lines += [
+        "",
+        "## 年报中的问询回复",
+        "",
+        "只摘年报里与政府补助或研发资本化有关的问询及公司答复，不是检索全部监管问询。",
+        "",
+    ]
+    inquiry = f.get("inquiry_text")
+    if _inquiry_empty(inquiry):
+        lines.append("年报中未摘到与补助或资本化有关的问询回复。")
+    else:
+        note = _page_note(f.get("inquiry_page"))
+        if note:
+            lines.append(note)
+            lines.append("")
+        lines.append(str(inquiry).strip())
+
+    lines += [
         "",
         "## 事实出处",
         "",

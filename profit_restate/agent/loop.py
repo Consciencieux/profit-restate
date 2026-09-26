@@ -137,7 +137,9 @@ TOOL_SPECS = [
                     "A_to_pnl_yuan": {"type": ["number", "null"]},
                     "A_rollforward_empty": {"type": "boolean"},
                     "policy_text": {"type": "string"},
+                    "policy_page": {"type": ["integer", "null"]},
                     "inquiry_text": {"type": "string"},
+                    "inquiry_page": {"type": ["integer", "null"]},
                     "grant_projects": {
                         "type": "array",
                         "items": {
@@ -171,7 +173,8 @@ SYSTEM = """你是科创年报附注抽取编排器。硬规则：
 6. 完成后必须调用 submit_footnote_fields。
 7. 优先 locate_pages 定位，再用 find_rd_capitalization / find_non_recurring_grant / find_pl_grant_total 抽取；避免对募集资金等无关章节盲目 read_page。
 8. 一旦必填项 S_nr、C 及其页码已齐，立即调用 submit_footnote_fields；可选字段可为 null 或空，勿继续翻页。
-9. policy_text 只摘研发资本化 / 开发阶段资本化条件，禁止把「政府补助」会计政策写入该栏。
+9. policy_text 只摘研发资本化 / 开发阶段资本化条件，禁止把「政府补助」会计政策写入该栏；有摘录时同时填 policy_page。
+12. 问询只填年报中与补助或研发资本化有关的问询及回复；没有则 inquiry_text 留空，有则同时填 inquiry_page。
 10. 递延转入优先填「与资产相关的政府补助确认的其他收益」到 asset_related_other_income_yuan；负债项目「本期转入其他收益合计」放到 deferred_transfer_yuan，二者不要混成一个数。
 11. 开发支出表「本期减少：确认为无形资产 / 转入当期损益」为空或 0，则 A_yuan=0，并设 A_rollforward_empty=true、A_to_intangible_yuan=0、A_to_pnl_yuan=0，页码用该表页。不要把「研发投入合计」或费用化里的折旧摊销当作资本化摊销。
 """
