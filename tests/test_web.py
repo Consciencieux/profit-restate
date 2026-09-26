@@ -14,6 +14,7 @@ from profit_restate.web import (
     list_out_choices,
     normalize_result_stem,
     parse_code_year_from_stem,
+    summary_markdown,
 )
 
 
@@ -37,7 +38,14 @@ def test_list_pairs_one_row_per_stem(tmp_path, monkeypatch):
     monkeypatch.setattr("profit_restate.web.OUT", tmp_path)
     (tmp_path / "688696_2023_workpaper.md").write_text("# md", encoding="utf-8")
     (tmp_path / "688696_2023_workpaper.json").write_text(
-        json.dumps({"name": "极米科技", "code": "688696", "year": 2023}),
+        json.dumps(
+            {
+                "name": "极米科技",
+                "code": "688696",
+                "year": 2023,
+                "checker": {"结论已核对": False, "是否阻断": False, "待人工": []},
+            }
+        ),
         encoding="utf-8",
     )
     (tmp_path / "300328_2023_workpaper.md").write_text("# md2", encoding="utf-8")
@@ -51,7 +59,7 @@ def test_list_pairs_one_row_per_stem(tmp_path, monkeypatch):
     assert "688696" in label
     assert "2023年报" in label
     code_only = next(lbl for lbl, v in choices if v == "300328_2023_workpaper")
-    assert "300328 2023年报" in code_only or "宜" in code_only
+    assert "300328 2023年报" in code_only
 
 
 def test_delete_pair_only_in_out(tmp_path, monkeypatch):
@@ -114,6 +122,12 @@ def test_live_summary_formats_units():
     assert "还原利润_元" not in summary
     assert "简要参考意见" not in summary
     assert summary["待人工核验"] == ["两套政府补助口径"]
+    md = summary_markdown(summary)
+    assert "极米科技（688696）" in md
+    assert "-1,245.4万元" in md
+    assert "综合判断" not in md
+    assert "盈利质量审查" not in md
+    assert "试算" not in md
 
 
 def test_status_line_skips_prefix_for_guides():

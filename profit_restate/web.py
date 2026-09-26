@@ -15,7 +15,6 @@ from profit_restate.checker import (
 )
 from profit_restate.paths import OUT, wan_round, yuan_to_wan
 from profit_restate.pipeline import run as pipeline_run
-from profit_restate.workpaper import indicator_meanings
 
 # Gradio DownloadButton 无文件时用 None；有文件时传路径字符串
 _NO_FILE = None
@@ -115,18 +114,13 @@ def _conclusion_for_summary(checker: dict[str, Any], *, live: bool) -> Any:
 
 
 def _indicator_how_to_read(rest: dict[str, Any], totals: dict[str, Any] | None = None) -> dict[str, Any]:
-    meaning = indicator_meanings(rest, totals)
+    _ = totals
     return {
         "还原利润": _fmt_wan(rest.get("P_star")),
-        "还原利润含义": meaning["P_star"],
         "D_S": _fmt_pct(rest.get("D_S")),
-        "D_S含义": meaning["D_S"],
         "D_S_R": _fmt_pct(rest.get("D_S_R")),
-        "D_S_R含义": meaning["D_S_R"],
         "kappa": _fmt_pct(rest.get("kappa")),
-        "kappa含义": meaning["kappa"],
         "rho_star": _fmt_pct(rest.get("rho_star")),
-        "rho_star含义": meaning["rho_star"],
     }
 
 
@@ -143,8 +137,6 @@ def _summary_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
         **_indicator_how_to_read(rest, payload.get("totals")),
         "结果说明文件": payload.get("workpaper_md"),
         "结果数据文件": payload.get("workpaper_json"),
-        "综合判断": payload.get("synthesis"),
-        "盈利质量审查": payload.get("quality_review"),
     }
     return out
 
@@ -172,13 +164,59 @@ def _summary_from_files(
                     "结论已核对": _conclusion_for_summary(checker, live=False),
                     "待人工核验": [item_name(i) for i in pending],
                     **_indicator_how_to_read(rest, data.get("totals")),
-                    "综合判断": data.get("synthesis"),
-                    "盈利质量审查": data.get("quality_review"),
                 }
             )
         except json.JSONDecodeError:
             summary["说明"] = "配套 JSON 无法解析，仅展示 Markdown 全文。"
     return summary
+
+
+def _zh_flag(value: Any) -> str:
+    if value is True:
+        return "是"
+    if value is False:
+        return "否"
+    if value is None:
+        return "—"
+    return str(value)
+
+
+def summary_markdown(summary: dict[str, Any] | None) -> str:
+    """Short card for the UI; full text stays in the workpaper Markdown."""
+    if not summary:
+        return ""
+    if summary.get("error"):
+        return str(summary["error"])
+    name = str(summary.get("名称") or "").strip()
+    code = summary.get("证券代码")
+    year = summary.get("年份")
+    if name and code and name != str(code):
+        head = f"{name}（{code}）{year}年报"
+    elif code:
+        head = f"{code} {year}年报"
+    else:
+        head = "结果摘要"
+    pending = summary.get("待人工核验") or []
+    pending_s = "、".join(str(x) for x in pending if x) or "无"
+    lines = [
+        f"**{head}**",
+        "",
+        f"- 核对阻断：{_zh_flag(summary.get('核对是否阻断'))}；结论已核对：{_zh_flag(summary.get('结论已核对'))}",
+        f"- 待人工：{pending_s}",
+    ]
+    if summary.get("还原利润"):
+        lines.append(f"- 还原利润：{summary['还原利润']}")
+    for key, label in (
+        ("D_S", "$D_S$"),
+        ("D_S_R", "$D_S^{R}$"),
+        ("kappa", r"$\kappa$"),
+        ("rho_star", r"$\rho^{*}$"),
+    ):
+        if summary.get(key):
+            lines.append(f"- {label}：{summary[key]}")
+    if summary.get("说明"):
+        lines.append(f"- {summary['说明']}")
+    return "\n".join(lines)
 
 
 def _label_for_stem(stem: str, md_path: Path, js_path: Path) -> str:
@@ -207,7 +245,6 @@ def _label_for_stem(stem: str, md_path: Path, js_path: Path) -> str:
     year_s = f"{year}年报" if year is not None else ""
     head = " ".join(p for p in (issuer, year_s) if p) or stem
     mtimes = [p.stat().st_mtime for p in (md_path, js_path) if p.is_file()]
-    when = ""
     if mtimes:
         when = datetime.fromtimestamp(max(mtimes)).strftime("%Y-%m-%d %H:%M:%S")
         return f"{head}　修改于 {when}"
@@ -267,7 +304,7 @@ def _error_outputs(msg: str) -> tuple[Any, ...]:
 
     dl_md, dl_json = _empty_downloads()
     return (
-        {"error": msg},
+        msg,
         msg,
         dl_md,
         dl_json,
@@ -288,7 +325,7 @@ def do_run(
             return _error_outputs(err)
         assert code_s is not None and year_i is not None
         payload = pipeline_run(code_s, year_i, force_fetch=bool(force_fetch))
-        summary = _summary_from_payload(payload)
+        summary = summary_markdown(_summary_from_payload(payload))
         md_path = Path(payload["workpaper_md"])
         js_path = Path(payload.get("workpaper_json") or "")
         md = md_path.read_text(encoding="utf-8") if md_path.is_file() else ""
@@ -323,7 +360,7 @@ def do_show(code: str, year: Any) -> tuple[Any, ...]:
             if err in ("请填写证券代码。", "请填写有效年份。"):
                 tip = (
                     "请填写证券代码和年份后再点「查看已有结果」；"
-                    "也可直接在下方「本地已有结果」中选择一套结果，再点「打开所选文件」。"
+                    "也可直接在下方「本地已有结果」中选择一套结果，再点「打开所选结果」。"
                 )
                 return _error_outputs(tip)
             return _error_outputs(err)
@@ -338,7 +375,7 @@ def do_show(code: str, year: Any) -> tuple[Any, ...]:
             return _error_outputs(msg)
 
         md = md_path.read_text(encoding="utf-8")
-        summary = _summary_from_files(code_s, year_i, md_path, js_path)
+        summary = summary_markdown(_summary_from_files(code_s, year_i, md_path, js_path))
         dl_md, dl_json = _download_updates(md_path, js_path)
         status = f"已打开本地结果：{md_path.name}"
         return (
@@ -387,20 +424,27 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
         if md_path.is_file():
             md = md_path.read_text(encoding="utf-8")
             if code_s and year_i is not None:
-                summary = _summary_from_files(code_s, year_i, md_path, js_path)
+                card = summary_markdown(
+                    _summary_from_files(code_s, year_i, md_path, js_path)
+                )
             else:
-                summary = {
-                    "结果说明文件": str(md_path),
-                    "已找到": True,
-                }
-                if js_path.is_file():
-                    summary["结果数据文件"] = str(js_path)
+                card = summary_markdown(
+                    {
+                        "结果说明文件": str(md_path),
+                        "已找到": True,
+                        **(
+                            {"结果数据文件": str(js_path)}
+                            if js_path.is_file()
+                            else {}
+                        ),
+                    }
+                )
             dl_md, dl_json = _download_updates(
                 md_path, js_path if js_path.is_file() else None
             )
             status = f"已打开：{md_path.name}"
             return (
-                summary,
+                card,
                 md,
                 dl_md,
                 dl_json,
@@ -429,8 +473,6 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
                 "结论已核对": _conclusion_for_summary(checker, live=False),
                 "待人工核验": [item_name(i) for i in pending],
                 **_indicator_how_to_read(rest, data.get("totals")),
-                "综合判断": data.get("synthesis"),
-                "盈利质量审查": data.get("quality_review"),
             }
         )
         md = (
@@ -440,7 +482,7 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
         dl_md, dl_json = _download_updates(None, js_path)
         status = f"已打开：{js_path.name}（无配套 Markdown）"
         return (
-            summary,
+            summary_markdown(summary),
             md,
             dl_md,
             dl_json,
@@ -461,7 +503,7 @@ def do_delete_selected(
         if not filename:
             dl_md, dl_json = _empty_downloads()
             return (
-                {},
+                "",
                 "",
                 dl_md,
                 dl_json,
@@ -485,7 +527,7 @@ def do_delete_selected(
         if not stem:
             dl_md, dl_json = _empty_downloads()
             return (
-                {},
+                "",
                 "",
                 dl_md,
                 dl_json,
@@ -498,7 +540,7 @@ def do_delete_selected(
         if md_path.parent.resolve() != OUT.resolve():
             dl_md, dl_json = _empty_downloads()
             return (
-                {},
+                "",
                 "",
                 dl_md,
                 dl_json,
@@ -512,7 +554,7 @@ def do_delete_selected(
             dl_md, dl_json = _empty_downloads()
             note = f"文件不存在或不在 out/：{filename}"
             return (
-                {},
+                "",
                 "",
                 dl_md,
                 dl_json,
@@ -524,7 +566,7 @@ def do_delete_selected(
         dl_md, dl_json = _empty_downloads()
         note = f"已删除：{', '.join(removed)}"
         return (
-            {},
+            "",
             "",
             dl_md,
             dl_json,
@@ -555,10 +597,11 @@ def _busy_ui() -> tuple[Any, ...]:
     return (
         "正在分析…请稍候。完成后可查看结果。"
         "点「取消分析」可取消仍在排队的任务；已经开始的下载或抽取可能仍会跑完。"
-        "分析完成前不能打开其他结果，以免和本次分析抢同一块展示区。",
+        "分析完成前不能打开或删除其他结果。",
         gr.update(interactive=False),  # btn_run
         gr.update(interactive=False),  # btn_show
         gr.update(interactive=False),  # btn_open
+        gr.update(interactive=False),  # btn_delete
         gr.update(interactive=True),  # btn_cancel
     )
 
@@ -568,6 +611,7 @@ def _idle_ui(status_msg: str | None = None) -> tuple[Any, ...]:
 
     return (
         status_msg or "空闲。可开始分析，或查看 / 管理本地已有结果。",
+        gr.update(interactive=True),
         gr.update(interactive=True),
         gr.update(interactive=True),
         gr.update(interactive=True),
@@ -590,7 +634,7 @@ def build_app():
 **说明**
 - 「开始分析」可能较久（首次下载年报并抽取 PDF 时尤其如此，可能数分钟）。请耐心等待，勿重复点击。
 - 结果会保存为 `out/代码_年份_workpaper.md`（及同名 `.json`）。下方列表按公司+年份各占一行。
-- 「查看已有结果」只读本地文件，**不会**排在长时间分析后面卡住。分析进行中请等完成后再打开其他结果。
+- 「查看已有结果」只读本地文件，不跟长时间分析挤队。分析进行中不能打开或删除结果。
             """.strip()
         )
 
@@ -611,8 +655,8 @@ def build_app():
             btn_cancel = gr.Button("取消分析", variant="stop", interactive=False)
             btn_show = gr.Button("查看已有结果")
 
-        summary = gr.JSON(label="结果摘要")
-        workpaper = gr.Markdown(label="完整结果说明（Markdown）")
+        summary = gr.Markdown(label="结果摘要")
+        workpaper = gr.Markdown(label="完整结果说明")
 
         with gr.Row():
             dl_md = gr.DownloadButton(
@@ -631,8 +675,8 @@ def build_app():
         )
         with gr.Row():
             btn_refresh = gr.Button("刷新列表")
-            btn_open = gr.Button("打开所选文件")
-            btn_delete = gr.Button("删除所选文件", variant="stop")
+            btn_open = gr.Button("打开所选结果")
+            btn_delete = gr.Button("删除所选结果", variant="stop")
         confirm_delete = gr.Checkbox(
             label="确认删除（勾选后才会真正删除该套结果的 .md 与 .json）",
             value=False,
@@ -644,7 +688,7 @@ def build_app():
         run_prep = btn_run.click(
             fn=_busy_ui,
             inputs=None,
-            outputs=[status, btn_run, btn_show, btn_open, btn_cancel],
+            outputs=[status, btn_run, btn_show, btn_open, btn_delete, btn_cancel],
             queue=False,
             show_progress="hidden",
         )
@@ -659,7 +703,7 @@ def build_app():
         run_job.then(
             fn=lambda st: _idle_ui(st),
             inputs=[status],
-            outputs=[status, btn_run, btn_show, btn_open, btn_cancel],
+            outputs=[status, btn_run, btn_show, btn_open, btn_delete, btn_cancel],
             queue=False,
             show_progress="hidden",
         )
@@ -670,7 +714,7 @@ def build_app():
             queue=False,
         ).then(
             fn=lambda: _idle_ui("已取消分析（若任务已在执行中，当前这一步可能仍会跑完）。"),
-            outputs=[status, btn_run, btn_show, btn_open, btn_cancel],
+            outputs=[status, btn_run, btn_show, btn_open, btn_delete, btn_cancel],
             queue=False,
             show_progress="hidden",
         )
