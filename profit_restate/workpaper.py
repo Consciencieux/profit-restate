@@ -225,9 +225,15 @@ def _to_markdown(p: dict[str, Any]) -> str:
         synthesis = (p.get("synthesis") or "").strip()
         if synthesis:
             lines += ["## 综合判断", "", synthesis, ""]
+        else:
+            lines += ["## 综合判断", "", "已还原指标，但综合判断未生成。", ""]
     else:
         lines += [
             "**无法还原（输入不全）** — 核对器已拦截或缺 $S_{\\mathrm{nr}}$ / $C$ 等必要字段；见「待人工」。",
+            "",
+            "## 综合判断",
+            "",
+            "核对未通过或数据未齐，暂不形成判断。",
             "",
         ]
 
@@ -250,7 +256,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
         f"- 资本化政策：{f.get('policy_text') or '（未抽出）'}",
         f"- 问询函：{f.get('inquiry_text') or '无'}",
         "",
-        "## 引用链",
+        "## 事实出处",
         "",
     ]
     if not cites:
@@ -265,21 +271,6 @@ def _to_markdown(p: dict[str, Any]) -> str:
     else:
         for item in pending:
             lines.append(f"- **{item_name(item)}**：{item_detail(item)}")
-
-    lines += ["", "## 简要参考意见", ""]
-    opinion = p.get("reference_opinion")
-    _withheld = "核对未通过或数据未齐，暂不形成意见。"
-    if isinstance(opinion, dict):
-        status = opinion.get("status") or "withheld"
-        body = (opinion.get("text") or "").strip()
-        if status == "ready" and body:
-            lines.append(body)
-        else:
-            lines.append(body or _withheld)
-    elif isinstance(opinion, str) and opinion.strip():
-        lines.append(opinion.strip())
-    else:
-        lines.append(_withheld)
 
     lines.append("")
     return "\n".join(lines)

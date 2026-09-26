@@ -47,6 +47,9 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "很高。高强度研发与当期亏损同时存在" in md
     assert "## 综合判断" in md
     assert "研发投入很高" in md
+    assert "## 事实出处" in md
+    assert "引用链" not in md
+    assert "简要参考意见" not in md
 
 
 def test_fallback_synthesis_uses_table_bands():
