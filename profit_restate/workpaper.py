@@ -48,6 +48,84 @@ def _pct(x: float | None) -> str:
     return f"{x * 100:.1f}%"
 
 
+def _per_hundred(ratio: float | None) -> str:
+    if ratio is None:
+        return "—"
+    return f"{ratio * 100:.1f}"
+
+
+def indicator_meanings(r: dict[str, Any], totals: dict[str, Any] | None = None) -> dict[str, str]:
+    """Case-specific reading of restated numbers; no industry ranking."""
+    totals = totals or {}
+    p_star = r.get("P_star")
+    p = r.get("P")
+    if p is None:
+        p = totals.get("P")
+    d_s = r.get("D_S")
+    d_s_r = r.get("D_S_R")
+    kappa = r.get("kappa")
+    rho = r.get("rho_star")
+    distorted = r.get("D_S_distorted")
+    if distorted is None and p is not None:
+        distorted = float(p) <= 0 or (d_s is not None and float(d_s) >= 1.0)
+
+    if p_star is None:
+        p_star_text = "还原利润未能计算。"
+    else:
+        sign = "盈利" if float(p_star) > 0 else ("盈亏平衡" if abs(float(p_star)) < 1 else "亏损")
+        p_star_text = f"剔除非经常性政府补助及本期资本化影响后为{sign} {_w(p_star)} 万元。"
+        if p is not None and abs(float(p_star) - float(p)) >= 0.5:
+            if float(p) > 0 and float(p_star) <= 0:
+                p_star_text += "账面利润总额为盈利，剔除后转为亏损，账面盈利依赖本期非经常补助或资本化。"
+            elif float(p_star) < float(p):
+                p_star_text += f"较调整前利润总额 {_w(p)} 万元下降。"
+            elif float(p_star) > float(p):
+                p_star_text += f"较调整前利润总额 {_w(p)} 万元上升。"
+
+    if d_s is None:
+        d_s_text = "未能计算。"
+    elif distorted:
+        d_s_text = (
+            f"按利润总额计算为 {_pct(d_s)}，但本期利润总额为负或补助已不小于利润，"
+            "该比例不能用于判断对补助的依赖程度。"
+        )
+    else:
+        d_s_text = f"非经常性政府补助相当于利润总额的 {_pct(d_s)}。"
+
+    if d_s_r is None:
+        d_s_r_text = "未能计算。"
+    else:
+        d_s_r_text = (
+            f"非经常性政府补助相当于营业收入的 {_pct(d_s_r)}，"
+            f"即每百元营业收入对应补助约 {_per_hundred(d_s_r)} 元。"
+        )
+
+    if kappa is None:
+        kappa_text = "未能计算。"
+    elif abs(float(kappa)) < 5e-4:
+        kappa_text = "本期研发投入全部计入费用，无资本化。"
+    else:
+        kappa_text = (
+            f"本期研发投入中 {_pct(kappa)} 予以资本化，未于当期全部计入费用。"
+        )
+
+    if rho is None:
+        rho_text = "未能计算。"
+    else:
+        rho_text = (
+            f"研发投入相当于营业收入的 {_pct(rho)}，"
+            f"即每百元营业收入对应研发投入约 {_per_hundred(rho)} 元。"
+        )
+
+    return {
+        "P_star": p_star_text,
+        "D_S": d_s_text,
+        "D_S_R": d_s_r_text,
+        "kappa": kappa_text,
+        "rho_star": rho_text,
+    }
+
+
 def _to_markdown(p: dict[str, Any]) -> str:
     t = p.get("totals") or {}
     f = p.get("footnote") or {}
@@ -125,14 +203,15 @@ def _to_markdown(p: dict[str, Any]) -> str:
     ]
 
     if isinstance(r, dict) and r.get("P_star") is not None:
+        meaning = indicator_meanings(r, t)
         lines += [
-            "| 指标 | 值 | 怎么看 |",
+            "| 指标 | 值 | 含义 |",
             "| --- | ---: | --- |",
-            f"| 还原利润 $P^{{\\ast}}$ | {_w(r.get('P_star'))} 万元 | 扣除非经常性政府补助，并将本期资本化研发调整为费用后的利润，用于观察公司在剔除上述因素后是否仍实现盈利 |",
-            f"| $D_S$ | {_pct(r.get('D_S'))} | 非经常性政府补助占利润总额的比例，用于观察利润对补助的依赖程度；利润总额为负或接近零时该比例缺乏解释力 |",
-            f"| $D_S^{{R}}$ | {_pct(r.get('D_S_R'))} | 非经常性政府补助占营业收入的比例，用于观察补助相对收入规模的影响 |",
-            f"| $\\kappa$ | {_pct(r.get('kappa'))} | 本期资本化研发占研发投入的比例，用于观察研发支出中未于当期计入费用的部分 |",
-            f"| $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} | 研发投入占营业收入的比例，用于观察研发投入强度 |",
+            f"| 还原利润 $P^{{\\ast}}$ | {_w(r.get('P_star'))} 万元 | {meaning['P_star']} |",
+            f"| $D_S$ | {_pct(r.get('D_S'))} | {meaning['D_S']} |",
+            f"| $D_S^{{R}}$ | {_pct(r.get('D_S_R'))} | {meaning['D_S_R']} |",
+            f"| $\\kappa$ | {_pct(r.get('kappa'))} | {meaning['kappa']} |",
+            f"| $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} | {meaning['rho_star']} |",
             "",
         ]
     else:

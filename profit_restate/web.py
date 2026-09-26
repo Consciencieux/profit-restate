@@ -14,7 +14,7 @@ from profit_restate.checker import (
     pending_from_checker_dict,
 )
 from profit_restate.paths import OUT
-from profit_restate.pipeline import run as pipeline_run
+from profit_restate.workpaper import indicator_meanings
 
 # Gradio DownloadButton 无文件时用 None；有文件时传路径字符串
 _NO_FILE = None
@@ -38,18 +38,19 @@ def _result_paths(code: str, year: int) -> tuple[Path, Path]:
     return OUT / f"{stem}.md", OUT / f"{stem}.json"
 
 
-def _indicator_how_to_read(rest: dict[str, Any]) -> dict[str, Any]:
+def _indicator_how_to_read(rest: dict[str, Any], totals: dict[str, Any] | None = None) -> dict[str, Any]:
+    meaning = indicator_meanings(rest, totals)
     return {
         "还原利润_元": rest.get("P_star"),
-        "还原利润怎么看": "扣除非经常性政府补助，并将本期资本化研发调整为费用后的利润，用于观察剔除上述因素后是否仍实现盈利",
+        "还原利润含义": meaning["P_star"],
         "D_S": rest.get("D_S"),
-        "D_S怎么看": "非经常性政府补助占利润总额的比例，用于观察利润对补助的依赖程度；利润总额为负或接近零时缺乏解释力",
+        "D_S含义": meaning["D_S"],
         "D_S_R": rest.get("D_S_R"),
-        "D_S_R怎么看": "非经常性政府补助占营业收入的比例，用于观察补助相对收入规模的影响",
+        "D_S_R含义": meaning["D_S_R"],
         "kappa": rest.get("kappa"),
-        "kappa怎么看": "本期资本化研发占研发投入的比例，用于观察未于当期计入费用的研发支出",
+        "kappa含义": meaning["kappa"],
         "rho_star": rest.get("rho_star"),
-        "rho_star怎么看": "研发投入占营业收入的比例，用于观察研发投入强度",
+        "rho_star含义": meaning["rho_star"],
     }
 
 
@@ -63,7 +64,7 @@ def _summary_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "核对是否阻断": blocked_from_checker_dict(checker),
         "结论已核对": conclusion_verified_from_checker_dict(checker),
         "待人工项": [item_name(i) for i in pending_from_checker_dict(checker)],
-        **_indicator_how_to_read(rest),
+        **_indicator_how_to_read(rest, payload.get("totals")),
         "结果说明文件": payload.get("workpaper_md"),
         "结果数据文件": payload.get("workpaper_json"),
         "参考意见": payload.get("reference_opinion"),
@@ -91,7 +92,7 @@ def _summary_from_files(
                     "核对是否阻断": blocked_from_checker_dict(checker),
                     "结论已核对": conclusion_verified_from_checker_dict(checker),
                     "待人工项": [item_name(i) for i in pending],
-                    **_indicator_how_to_read(rest),
+                    **_indicator_how_to_read(rest, data.get("totals")),
                     "参考意见": data.get("reference_opinion"),
                 }
             )
@@ -301,7 +302,7 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
                     "核对是否阻断": blocked_from_checker_dict(checker),
                     "结论已核对": conclusion_verified_from_checker_dict(checker),
                     "待人工项": [item_name(i) for i in pending],
-                    **_indicator_how_to_read(rest),
+                    **_indicator_how_to_read(rest, data.get("totals")),
                     "参考意见": data.get("reference_opinion"),
                 }
             )

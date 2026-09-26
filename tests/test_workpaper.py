@@ -21,11 +21,13 @@ def test_adjusted_table_explains_each_indicator():
                 "A_page": 202,
             },
             "restate": {
+                "P": -197_188_000,
                 "P_star": -214_437_882.39,
                 "D_S": 0.087,
                 "D_S_R": 0.025,
                 "kappa": 0.0,
                 "rho_star": 0.548,
+                "D_S_distorted": True,
                 "A_applied": 0.0,
                 "A_accepted": True,
             },
@@ -33,9 +35,9 @@ def test_adjusted_table_explains_each_indicator():
             "citations": [],
         }
     )
-    assert "怎么看" in md
-    assert "是否仍实现盈利" in md
-    assert "利润对补助的依赖程度" in md
-    assert "补助相对收入规模" in md
-    assert "未于当期计入费用" in md
-    assert "研发投入强度" in md
+    assert "含义" in md
+    assert "为亏损" in md
+    assert "不能用于判断对补助的依赖程度" in md
+    assert "每百元营业收入对应补助约 2.5 元" in md
+    assert "全部计入费用，无资本化" in md
+    assert "每百元营业收入对应研发投入约 54.8 元" in md

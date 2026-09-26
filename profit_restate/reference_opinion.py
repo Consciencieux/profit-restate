@@ -14,6 +14,7 @@ from profit_restate.checker import (
     pending_from_checker_dict,
 )
 from profit_restate.paths import wan_round, yuan_to_wan
+from profit_restate.workpaper import indicator_meanings
 
 _WITHHELD_TEXT = "核对未通过或数据未齐，暂不形成意见。"
 
@@ -68,8 +69,6 @@ def build_reference_opinion(
     Degraded keeps the trial numbers but must not be read as 已核对通过.
     Otherwise return the fixed withheld sentence (innovation.md).
     """
-    del totals, footnote  # reserved for future factual lines; numbers come from restate
-
     checker = checker or {}
     blocked = blocked_from_checker_dict(checker)
     if pending_human is None:
@@ -155,10 +154,17 @@ def build_reference_opinion(
         )
     paras.append(
         grant_line
-        + f"本期资本化研发占研发投入的比例（κ）为{_pct(kappa)}，"
-        + f"用于观察研发支出中未于当期计入费用的部分；"
-        + f"研发投入占营业收入的比例（ρ*）为{_pct(rho_star)}，"
-        + f"用于观察研发投入强度。"
+        + f"本期资本化研发占研发投入的比例（κ）为{_pct(kappa)}；"
+        + f"研发投入占营业收入的比例（ρ*）为{_pct(rho_star)}。"
+    )
+    meaning = indicator_meanings(restate, totals)
+    paras.append(
+        "就本期数值而言："
+        + meaning["P_star"]
+        + meaning["D_S"]
+        + meaning["D_S_R"]
+        + meaning["kappa"]
+        + meaning["rho_star"]
     )
 
     pending = _pending_list(pending_human)
