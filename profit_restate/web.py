@@ -68,7 +68,8 @@ def _summary_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
         **_indicator_how_to_read(rest, payload.get("totals")),
         "结果说明文件": payload.get("workpaper_md"),
         "结果数据文件": payload.get("workpaper_json"),
-        "盈利质量审查": payload.get("synthesis"),
+        "综合判断": payload.get("synthesis"),
+        "盈利质量审查": payload.get("quality_review"),
     }
 
 
@@ -94,7 +95,8 @@ def _summary_from_files(
                     "结论已核对": conclusion_verified_from_checker_dict(checker),
                     "待人工项": [item_name(i) for i in pending],
                     **_indicator_how_to_read(rest, data.get("totals")),
-                    "盈利质量审查": data.get("synthesis"),
+                    "综合判断": data.get("synthesis"),
+                    "盈利质量审查": data.get("quality_review"),
                 }
             )
         except json.JSONDecodeError:
@@ -304,7 +306,8 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
                     "结论已核对": conclusion_verified_from_checker_dict(checker),
                     "待人工项": [item_name(i) for i in pending],
                     **_indicator_how_to_read(rest, data.get("totals")),
-                    "盈利质量审查": data.get("synthesis"),
+                    "综合判断": data.get("synthesis"),
+                    "盈利质量审查": data.get("quality_review"),
                 }
             )
             if md_path.is_file():
