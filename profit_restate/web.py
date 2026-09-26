@@ -14,6 +14,7 @@ from profit_restate.checker import (
     pending_from_checker_dict,
 )
 from profit_restate.paths import OUT
+from profit_restate.pipeline import run as pipeline_run
 from profit_restate.workpaper import indicator_meanings
 
 # Gradio DownloadButton 无文件时用 None；有文件时传路径字符串
