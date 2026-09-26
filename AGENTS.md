@@ -25,7 +25,6 @@
 | 改动 | 同步 |
 | --- | --- |
 | 公式 / $D_S$ 规则 | `profit_restate/restate.py` + 方案书 `main.tex` 与 docs |
-| 简要参考意见 | `profit_restate/reference_opinion.py` + `docs/product/`、工程架构说明 |
 | 表下综合判断 / 文末审查 | `profit_restate/agent/synthesis.py` + `docs/product/`、工程架构说明 |
 | 金标准断言 | `tests/` + 方案书案例节 |
 | 模块边界说明 | `docs/engineering/` |

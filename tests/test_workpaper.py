@@ -69,6 +69,7 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "eastmoney_tabular" not in md
     assert "## 盈利质量审查" in md
     assert md.index("## 待人工核验") < md.index("## 盈利质量审查")
+    assert "简要参考意见" not in md
     assert "## 调整前" in md
     assert "不经模型" not in md
     assert "2023年报" in md
@@ -77,7 +78,6 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "## 指标说明" not in md
     assert "## 事实出处" in md
     assert "引用链" not in md
-    assert "简要参考意见" not in md
 
 
 def test_fallback_synthesis_uses_table_bands():

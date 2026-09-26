@@ -1,0 +1,122 @@
+"""Web UI helpers: pairing, summary units, old JSON flags, path safety (no Gradio server)."""
+
+from __future__ import annotations
+
+import json
+
+from profit_restate.web import (
+    _conclusion_for_summary,
+    _parse_inputs,
+    _status_line,
+    _summary_from_files,
+    _summary_from_payload,
+    delete_result_pair,
+    list_out_choices,
+    normalize_result_stem,
+    parse_code_year_from_stem,
+)
+
+
+def test_parse_inputs():
+    assert _parse_inputs("", 2023)[2] == "请填写证券代码。"
+    assert _parse_inputs("688696", "x")[2] == "请填写有效年份。"
+    assert _parse_inputs("688696", 1980)[2] == "年份超出合理范围。"
+    code, year, err = _parse_inputs("688696", 2023.0)
+    assert (code, year, err) == ("688696", 2023, None)
+
+
+def test_normalize_stem_strips_dirs_and_suffix():
+    assert normalize_result_stem("688696_2023_workpaper.md") == "688696_2023_workpaper"
+    assert normalize_result_stem("688696_2023_workpaper") == "688696_2023_workpaper"
+    assert normalize_result_stem("../688696_2023_workpaper.json") == "688696_2023_workpaper"
+    assert normalize_result_stem("") is None
+    assert parse_code_year_from_stem("688696_2023_workpaper") == ("688696", 2023)
+
+
+def test_list_pairs_one_row_per_stem(tmp_path, monkeypatch):
+    monkeypatch.setattr("profit_restate.web.OUT", tmp_path)
+    (tmp_path / "688696_2023_workpaper.md").write_text("# md", encoding="utf-8")
+    (tmp_path / "688696_2023_workpaper.json").write_text(
+        json.dumps({"name": "极米科技", "code": "688696", "year": 2023}),
+        encoding="utf-8",
+    )
+    (tmp_path / "300328_2023_workpaper.md").write_text("# md2", encoding="utf-8")
+    choices = list_out_choices()
+    values = [v for _, v in choices]
+    assert values.count("688696_2023_workpaper") == 1
+    assert "300328_2023_workpaper" in values
+    assert len(choices) == 2
+    label = next(lbl for lbl, v in choices if v == "688696_2023_workpaper")
+    assert "极米科技" in label
+    assert "688696" in label
+    assert "2023年报" in label
+    code_only = next(lbl for lbl, v in choices if v == "300328_2023_workpaper")
+    assert "300328 2023年报" in code_only or "宜" in code_only
+
+
+def test_delete_pair_only_in_out(tmp_path, monkeypatch):
+    monkeypatch.setattr("profit_restate.web.OUT", tmp_path)
+    md = tmp_path / "688696_2023_workpaper.md"
+    js = tmp_path / "688696_2023_workpaper.json"
+    md.write_text("md", encoding="utf-8")
+    js.write_text("{}", encoding="utf-8")
+    assert delete_result_pair("../etc/passwd") == []
+    assert md.is_file() and js.is_file()
+    removed = delete_result_pair("688696_2023_workpaper")
+    assert set(removed) == {md.name, js.name}
+    assert not md.exists() and not js.exists()
+
+
+def test_old_json_conclusion_not_guessed_true(tmp_path):
+    checker_old = {"items": [], "pending_human": [], "blocked": False}
+    assert _conclusion_for_summary(checker_old, live=False) == "未知（旧结果）"
+    checker_new = {"是否阻断": False, "结论已核对": False, "待人工": []}
+    assert _conclusion_for_summary(checker_new, live=False) is False
+    md = tmp_path / "600196_2025_workpaper.md"
+    js = tmp_path / "600196_2025_workpaper.json"
+    md.write_text("# old", encoding="utf-8")
+    js.write_text(
+        json.dumps(
+            {
+                "name": "600196",
+                "checker": checker_old,
+                "restate": {"P_star": 89_700_431_439.1, "D_S": 0.03},
+            }
+        ),
+        encoding="utf-8",
+    )
+    summary = _summary_from_files("600196", 2025, md, js)
+    assert summary["结论已核对"] == "未知（旧结果）"
+    assert summary["还原利润"] == "8,970,043.1万元"
+    assert summary["D_S"] == "3.0%"
+
+
+def test_live_summary_formats_units():
+    payload = {
+        "code": "688696",
+        "year": 2023,
+        "name": "极米科技",
+        "checker": {
+            "是否阻断": False,
+            "结论已核对": False,
+            "待人工": [{"名称": "两套政府补助口径"}],
+        },
+        "restate": {"P_star": -12_453_886.709999997, "D_S": 1.4119, "D_S_R": 0.012, "kappa": 0.0, "rho_star": 0.107},
+        "totals": {"P": 30_233_123.8},
+        "workpaper_md": "/tmp/x.md",
+        "workpaper_json": "/tmp/x.json",
+        "synthesis": "试算",
+        "quality_review": "审查",
+    }
+    summary = _summary_from_payload(payload)
+    assert summary["还原利润"] == "-1,245.4万元"
+    assert summary["D_S"] == "141.2%"
+    assert "还原利润_元" not in summary
+    assert "简要参考意见" not in summary
+    assert summary["待人工核验"] == ["两套政府补助口径"]
+
+
+def test_status_line_skips_prefix_for_guides():
+    assert _status_line("请填写证券代码。") == "请填写证券代码。"
+    assert _status_line("【配置】未配置 OPENAI_API_KEY") == "【配置】未配置 OPENAI_API_KEY"
+    assert _status_line("boom") == "出错：boom"

@@ -23,12 +23,11 @@ profit-restate/
 │   ├── __init__.py           # 包版本
 │   ├── __main__.py           # python -m profit_restate → cli
 │   ├── cli.py                # 命令行：run / show
-│   ├── web.py                # 本地 Gradio 网页：开始分析 / 查看与管理已有结果
+│   ├── web.py                # 本地 Gradio 网页：开始分析 / 按公司+年份查看与管理已有结果
 │   ├── pipeline.py           # 单公司单年份端到端编排
 │   ├── paths.py              # ROOT / data / cache / out 路径
 │   ├── checker.py            # 程序核对（缺数、两套补助差异、摊销采信等）
 │   ├── restate.py            # 固定利润调整计算（不经大模型）
-│   ├── reference_opinion.py  # 简要参考意见（确定性生成；ready / degraded / withheld）
 │   ├── workpaper.py          # 写出一页底稿（.md + .json）
 │   ├── sources/              # 数据源适配
 │   │   ├── fetch.py          # 巨潮年报下载、证券简称与本地缓存

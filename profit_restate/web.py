@@ -13,12 +13,14 @@ from profit_restate.checker import (
     item_name,
     pending_from_checker_dict,
 )
-from profit_restate.paths import OUT
+from profit_restate.paths import OUT, wan_round, yuan_to_wan
 from profit_restate.pipeline import run as pipeline_run
 from profit_restate.workpaper import indicator_meanings
 
 # Gradio DownloadButton 无文件时用 None；有文件时传路径字符串
 _NO_FILE = None
+
+_GUIDE_PREFIXES = ("请", "未找到", "也可", "不支持", "文件不存在", "未勾选")
 
 
 def _parse_inputs(code: str, year: Any) -> tuple[str | None, int | None, str | None]:
@@ -34,23 +36,96 @@ def _parse_inputs(code: str, year: Any) -> tuple[str | None, int | None, str | N
     return code_s, year_i, None
 
 
+def result_stem(code: str, year: int) -> str:
+    return f"{code}_{year}_workpaper"
+
+
 def _result_paths(code: str, year: int) -> tuple[Path, Path]:
-    stem = f"{code}_{year}_workpaper"
+    stem = result_stem(code, year)
     return OUT / f"{stem}.md", OUT / f"{stem}.json"
+
+
+def normalize_result_stem(filename: str | None) -> str | None:
+    """Dropdown value or filename → stem without suffix. Directories stripped."""
+    if filename is None:
+        return None
+    raw = str(filename).strip()
+    if not raw:
+        return None
+    name = Path(raw).name
+    if name in {".", ".."} or name != Path(raw.replace("\\", "/")).name:
+        return None
+    suffix = Path(name).suffix.lower()
+    if suffix in {".md", ".json"}:
+        return Path(name).stem
+    return name
+
+
+def paths_for_stem(stem: str) -> tuple[Path, Path]:
+    return OUT / f"{stem}.md", OUT / f"{stem}.json"
+
+
+def parse_code_year_from_stem(stem: str) -> tuple[str | None, int | None]:
+    parts = stem.rsplit("_", 2)
+    if len(parts) >= 3 and parts[-1] == "workpaper":
+        try:
+            return parts[0], int(parts[1])
+        except ValueError:
+            return parts[0], None
+    return None, None
+
+
+def delete_result_pair(stem: str) -> list[str]:
+    """Delete matching .md/.json in out/. Returns removed file names."""
+    removed: list[str] = []
+    md_path, js_path = paths_for_stem(stem)
+    for path in (md_path, js_path):
+        if not path.is_file():
+            continue
+        if path.parent.resolve() != OUT.resolve():
+            continue
+        path.unlink()
+        removed.append(path.name)
+    return removed
+
+
+def _fmt_wan(value: Any) -> str | None:
+    if value is None:
+        return None
+    try:
+        return f"{wan_round(yuan_to_wan(float(value))):,.1f}万元"
+    except (TypeError, ValueError):
+        return None
+
+
+def _fmt_pct(value: Any) -> str | None:
+    if value is None:
+        return None
+    try:
+        return f"{float(value) * 100:.1f}%"
+    except (TypeError, ValueError):
+        return None
+
+
+def _conclusion_for_summary(checker: dict[str, Any], *, live: bool) -> Any:
+    """Live pipeline JSON always has 结论已核对; old files must not be guessed as True."""
+    if live or "结论已核对" in checker:
+        return conclusion_verified_from_checker_dict(checker)
+    return "未知（旧结果）"
 
 
 def _indicator_how_to_read(rest: dict[str, Any], totals: dict[str, Any] | None = None) -> dict[str, Any]:
     meaning = indicator_meanings(rest, totals)
     return {
-        "还原利润_元": rest.get("P_star"),
+        "还原利润": _fmt_wan(rest.get("P_star")),
         "还原利润含义": meaning["P_star"],
-        "D_S": rest.get("D_S"),
+        "D_S": _fmt_pct(rest.get("D_S")),
         "D_S含义": meaning["D_S"],
-        "D_S_R": rest.get("D_S_R"),
+        "D_S_R": _fmt_pct(rest.get("D_S_R")),
         "D_S_R含义": meaning["D_S_R"],
-        "kappa": rest.get("kappa"),
+        "kappa": _fmt_pct(rest.get("kappa")),
         "kappa含义": meaning["kappa"],
-        "rho_star": rest.get("rho_star"),
+        "rho_star": _fmt_pct(rest.get("rho_star")),
         "rho_star含义": meaning["rho_star"],
     }
 
@@ -58,12 +133,12 @@ def _indicator_how_to_read(rest: dict[str, Any], totals: dict[str, Any] | None =
 def _summary_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
     checker = payload["checker"]
     rest = payload.get("restate") or {}
-    return {
+    out: dict[str, Any] = {
         "证券代码": payload["code"],
         "年份": payload["year"],
         "名称": payload.get("name"),
         "核对是否阻断": blocked_from_checker_dict(checker),
-        "结论已核对": conclusion_verified_from_checker_dict(checker),
+        "结论已核对": _conclusion_for_summary(checker, live=True),
         "待人工核验": [item_name(i) for i in pending_from_checker_dict(checker)],
         **_indicator_how_to_read(rest, payload.get("totals")),
         "结果说明文件": payload.get("workpaper_md"),
@@ -71,6 +146,7 @@ def _summary_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "综合判断": payload.get("synthesis"),
         "盈利质量审查": payload.get("quality_review"),
     }
+    return out
 
 
 def _summary_from_files(
@@ -79,7 +155,7 @@ def _summary_from_files(
     summary: dict[str, Any] = {
         "证券代码": code,
         "年份": year,
-        "结果说明文件": str(md_path),
+        "结果说明文件": str(md_path) if md_path.is_file() else None,
         "已找到": True,
     }
     if js_path.is_file():
@@ -93,7 +169,7 @@ def _summary_from_files(
                 {
                     "名称": data.get("name"),
                     "核对是否阻断": blocked_from_checker_dict(checker),
-                    "结论已核对": conclusion_verified_from_checker_dict(checker),
+                    "结论已核对": _conclusion_for_summary(checker, live=False),
                     "待人工核验": [item_name(i) for i in pending],
                     **_indicator_how_to_read(rest, data.get("totals")),
                     "综合判断": data.get("synthesis"),
@@ -105,21 +181,56 @@ def _summary_from_files(
     return summary
 
 
-def _mtime_label(path: Path) -> str:
-    ts = datetime.fromtimestamp(path.stat().st_mtime)
-    return ts.strftime("%Y-%m-%d %H:%M:%S")
+def _label_for_stem(stem: str, md_path: Path, js_path: Path) -> str:
+    code, year = parse_code_year_from_stem(stem)
+    name = None
+    if js_path.is_file():
+        try:
+            data = json.loads(js_path.read_text(encoding="utf-8"))
+            name = str(data.get("name") or "").strip() or None
+            if code is None:
+                code = str(data.get("code") or "") or None
+            if year is None and data.get("year") is not None:
+                try:
+                    year = int(data["year"])
+                except (TypeError, ValueError):
+                    year = None
+        except json.JSONDecodeError:
+            name = None
+    issuer = ""
+    if name and code and name != str(code):
+        issuer = f"{name}（{code}）"
+    elif code:
+        issuer = str(code)
+    elif name:
+        issuer = name
+    year_s = f"{year}年报" if year is not None else ""
+    head = " ".join(p for p in (issuer, year_s) if p) or stem
+    mtimes = [p.stat().st_mtime for p in (md_path, js_path) if p.is_file()]
+    when = ""
+    if mtimes:
+        when = datetime.fromtimestamp(max(mtimes)).strftime("%Y-%m-%d %H:%M:%S")
+        return f"{head}　修改于 {when}"
+    return head
 
 
 def list_out_choices() -> list[tuple[str, str]]:
-    """Return Dropdown choices: (显示名, 文件名)."""
+    """Dropdown choices: one row per 代码_年份, value is workpaper stem."""
     if not OUT.is_dir():
         return []
-    files = sorted(
-        (p for p in OUT.iterdir() if p.is_file() and p.suffix in {".md", ".json"}),
-        key=lambda p: p.stat().st_mtime,
-        reverse=True,
-    )
-    return [(f"{p.name}　修改于 {_mtime_label(p)}", p.name) for p in files]
+    stems: dict[str, float] = {}
+    for p in OUT.iterdir():
+        if not p.is_file() or p.suffix.lower() not in {".md", ".json"}:
+            continue
+        stem = p.stem
+        mtime = p.stat().st_mtime
+        stems[stem] = max(stems.get(stem, 0.0), mtime)
+    ordered = sorted(stems.keys(), key=lambda s: stems[s], reverse=True)
+    choices: list[tuple[str, str]] = []
+    for stem in ordered:
+        md_path, js_path = paths_for_stem(stem)
+        choices.append((_label_for_stem(stem, md_path, js_path), stem))
+    return choices
 
 
 def _download_updates(
@@ -144,6 +255,12 @@ def _empty_downloads() -> tuple[Any, Any]:
     )
 
 
+def _status_line(msg: str) -> str:
+    if msg.startswith(_GUIDE_PREFIXES) or msg.startswith("【"):
+        return msg
+    return f"出错：{msg}"
+
+
 def _error_outputs(msg: str) -> tuple[Any, ...]:
     """summary, md, dl_md, dl_json, status, file_choices."""
     import gradio as gr
@@ -154,7 +271,7 @@ def _error_outputs(msg: str) -> tuple[Any, ...]:
         msg,
         dl_md,
         dl_json,
-        f"出错：{msg}",
+        _status_line(msg),
         gr.update(choices=list_out_choices()),
     )
 
@@ -179,8 +296,9 @@ def do_run(
             md_path if md_path.is_file() else None,
             js_path if js_path.is_file() else None,
         )
+        stem = result_stem(code_s, year_i)
         status = (
-            f"分析完成。结果已保存为 out/{code_s}_{year_i}_workpaper.md"
+            f"分析完成。结果已保存为 out/{stem}.md"
             f"（及同名 .json）。可下载或从下方列表打开。"
         )
         return (
@@ -189,10 +307,9 @@ def do_run(
             dl_md,
             dl_json,
             status,
-            gr.update(choices=list_out_choices(), value=md_path.name),
+            gr.update(choices=list_out_choices(), value=stem),
         )
     except Exception as exc:  # noqa: BLE001 — surface to UI, keep process alive
-        # 分类文案（【配置】/【模型】/…）原样展示，不加二次包装
         return _error_outputs(str(exc))
 
 
@@ -203,11 +320,10 @@ def do_show(code: str, year: Any) -> tuple[Any, ...]:
     try:
         code_s, year_i, err = _parse_inputs(code, year)
         if err:
-            # 查看路径：缺代码/年份时引导用下方列表，避免只报「请填写证券代码」
             if err in ("请填写证券代码。", "请填写有效年份。"):
                 tip = (
                     "请填写证券代码和年份后再点「查看已有结果」；"
-                    "也可直接在下方「本地已有结果」中选择文件，再点「打开所选文件」。"
+                    "也可直接在下方「本地已有结果」中选择一套结果，再点「打开所选文件」。"
                 )
                 return _error_outputs(tip)
             return _error_outputs(err)
@@ -217,7 +333,7 @@ def do_show(code: str, year: Any) -> tuple[Any, ...]:
         if not md_path.is_file():
             msg = (
                 f"未找到已有结果说明：{md_path}\n"
-                f"请先「开始分析」，或从下方「本地已有结果」列表中选择文件打开。"
+                f"请先「开始分析」，或从下方「本地已有结果」列表中选择打开。"
             )
             return _error_outputs(msg)
 
@@ -231,7 +347,7 @@ def do_show(code: str, year: Any) -> tuple[Any, ...]:
             dl_md,
             dl_json,
             status,
-            gr.update(choices=list_out_choices(), value=md_path.name),
+            gr.update(choices=list_out_choices(), value=result_stem(code_s, year_i)),
         )
     except Exception as exc:  # noqa: BLE001 — surface to UI, keep process alive
         return _error_outputs(str(exc))
@@ -241,33 +357,34 @@ def do_refresh_list() -> Any:
     import gradio as gr
 
     choices = list_out_choices()
-    return gr.update(choices=choices, value=None), f"已刷新列表，共 {len(choices)} 个文件。"
+    return gr.update(choices=choices, value=None), f"已刷新列表，共 {len(choices)} 套结果。"
 
 
 def do_open_selected(filename: str | None) -> tuple[Any, ...]:
-    """Open a file picked from out/ list."""
+    """Open a result pair picked from out/ list (one row per stem)."""
     import gradio as gr
 
     try:
-        if not filename:
-            return _error_outputs("请先在列表中选择一个结果文件。")
-        path = OUT / Path(filename).name  # 防路径穿越
-        if not path.is_file() or path.parent.resolve() != OUT.resolve():
+        stem = normalize_result_stem(filename)
+        if not stem:
+            return _error_outputs("请先在列表中选择一套结果。")
+        md_path, js_path = paths_for_stem(stem)
+        if md_path.parent.resolve() != OUT.resolve() or js_path.parent.resolve() != OUT.resolve():
+            return _error_outputs(f"文件不存在或不在 out/ 目录：{filename}")
+        if not md_path.is_file() and not js_path.is_file():
             return _error_outputs(f"文件不存在或不在 out/ 目录：{filename}")
 
-        if path.suffix == ".md":
-            md_path = path
-            # 688696_2023_workpaper.md → companion json
-            js_path = path.with_suffix(".json")
-            stem = path.stem  # e.g. 688696_2023_workpaper
-            parts = stem.rsplit("_", 2)
-            code_s, year_i = None, None
-            if len(parts) >= 3 and parts[-1] == "workpaper":
-                code_s, year_s = parts[0], parts[1]
-                try:
-                    year_i = int(year_s)
-                except ValueError:
-                    year_i = None
+        code_s, year_i = parse_code_year_from_stem(stem)
+        if js_path.is_file() and (not code_s or year_i is None):
+            try:
+                data = json.loads(js_path.read_text(encoding="utf-8"))
+                code_s = code_s or str(data.get("code") or "") or None
+                if year_i is None and data.get("year") is not None:
+                    year_i = int(data["year"])
+            except (json.JSONDecodeError, TypeError, ValueError):
+                pass
+
+        if md_path.is_file():
             md = md_path.read_text(encoding="utf-8")
             if code_s and year_i is not None:
                 summary = _summary_from_files(code_s, year_i, md_path, js_path)
@@ -288,59 +405,48 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
                 dl_md,
                 dl_json,
                 status,
-                gr.update(choices=list_out_choices(), value=md_path.name),
+                gr.update(choices=list_out_choices(), value=stem),
             )
 
-        # .json：尽量读摘要，Markdown 区提示去打开配套 .md
-        if path.suffix == ".json":
-            md_path = path.with_suffix(".md")
-            try:
-                data = json.loads(path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError as exc:
-                return _error_outputs(f"JSON 无法解析：{exc}")
-            code_s = str(data.get("code") or "")
-            year_i = data.get("year")
-            summary: dict[str, Any] = {
-                "结果数据文件": str(path),
-                "证券代码": code_s or None,
-                "年份": year_i,
-                "名称": data.get("name"),
+        try:
+            data = json.loads(js_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            return _error_outputs(f"JSON 无法解析：{exc}")
+        code_s = str(data.get("code") or "") or code_s
+        year_i = data.get("year") if data.get("year") is not None else year_i
+        summary: dict[str, Any] = {
+            "结果数据文件": str(js_path),
+            "证券代码": code_s or None,
+            "年份": year_i,
+            "名称": data.get("name"),
+        }
+        checker = data.get("checker") or {}
+        rest = data.get("restate") or {}
+        pending = pending_from_checker_dict(checker)
+        summary.update(
+            {
+                "核对是否阻断": blocked_from_checker_dict(checker),
+                "结论已核对": _conclusion_for_summary(checker, live=False),
+                "待人工核验": [item_name(i) for i in pending],
+                **_indicator_how_to_read(rest, data.get("totals")),
+                "综合判断": data.get("synthesis"),
+                "盈利质量审查": data.get("quality_review"),
             }
-            checker = data.get("checker") or {}
-            rest = data.get("restate") or {}
-            pending = pending_from_checker_dict(checker)
-            summary.update(
-                {
-                    "核对是否阻断": blocked_from_checker_dict(checker),
-                    "结论已核对": conclusion_verified_from_checker_dict(checker),
-                    "待人工核验": [item_name(i) for i in pending],
-                    **_indicator_how_to_read(rest, data.get("totals")),
-                    "综合判断": data.get("synthesis"),
-                    "盈利质量审查": data.get("quality_review"),
-                }
-            )
-            if md_path.is_file():
-                md = md_path.read_text(encoding="utf-8")
-                summary["结果说明文件"] = str(md_path)
-                dl_md, dl_json = _download_updates(md_path, path)
-                status = f"已打开：{path.name}（并载入配套 Markdown）"
-            else:
-                md = (
-                    f"（仅打开了 JSON：`{path.name}`。"
-                    f"同名的结果说明 `.md` 不存在，无法展示全文。）"
-                )
-                dl_md, dl_json = _download_updates(None, path)
-                status = f"已打开：{path.name}（无配套 Markdown）"
-            return (
-                summary,
-                md,
-                dl_md,
-                dl_json,
-                status,
-                gr.update(choices=list_out_choices(), value=path.name),
-            )
-
-        return _error_outputs(f"不支持的文件类型：{path.suffix}")
+        )
+        md = (
+            f"（仅打开了 JSON：`{js_path.name}`。"
+            f"同名的结果说明 `.md` 不存在，无法展示全文。）"
+        )
+        dl_md, dl_json = _download_updates(None, js_path)
+        status = f"已打开：{js_path.name}（无配套 Markdown）"
+        return (
+            summary,
+            md,
+            dl_md,
+            dl_json,
+            status,
+            gr.update(choices=list_out_choices(), value=stem),
+        )
     except Exception as exc:  # noqa: BLE001
         return _error_outputs(str(exc))
 
@@ -348,55 +454,111 @@ def do_open_selected(filename: str | None) -> tuple[Any, ...]:
 def do_delete_selected(
     filename: str | None, confirm: bool
 ) -> tuple[Any, ...]:
-    """Delete selected local result; optionally companion pair."""
+    """Delete selected local result pair; clear the view and uncheck confirm."""
     import gradio as gr
 
     try:
         if not filename:
+            dl_md, dl_json = _empty_downloads()
             return (
+                {},
+                "",
+                dl_md,
+                dl_json,
+                "请先选择要删除的结果。",
                 gr.update(choices=list_out_choices()),
-                "请先选择要删除的文件。",
+                "请先选择要删除的结果。",
+                gr.update(),
             )
         if not confirm:
             return (
                 gr.update(),
+                gr.update(),
+                gr.update(),
+                gr.update(),
+                gr.update(),
+                gr.update(),
                 "未勾选「确认删除」。请勾选后再点删除。",
+                gr.update(),
             )
-        path = OUT / Path(filename).name
-        if not path.is_file() or path.parent.resolve() != OUT.resolve():
+        stem = normalize_result_stem(filename)
+        if not stem:
+            dl_md, dl_json = _empty_downloads()
             return (
+                {},
+                "",
+                dl_md,
+                dl_json,
+                "请先选择要删除的结果。",
+                gr.update(choices=list_out_choices()),
+                "请先选择要删除的结果。",
+                gr.update(value=False),
+            )
+        md_path, js_path = paths_for_stem(stem)
+        if md_path.parent.resolve() != OUT.resolve():
+            dl_md, dl_json = _empty_downloads()
+            return (
+                {},
+                "",
+                dl_md,
+                dl_json,
+                f"文件不存在或不在 out/：{filename}",
                 gr.update(choices=list_out_choices()),
                 f"文件不存在或不在 out/：{filename}",
+                gr.update(value=False),
             )
-        removed: list[str] = []
-        path.unlink()
-        removed.append(path.name)
-        companion = path.with_suffix(".json" if path.suffix == ".md" else ".md")
-        if companion.is_file() and companion.parent.resolve() == OUT.resolve():
-            companion.unlink()
-            removed.append(companion.name)
-        choices = list_out_choices()
+        removed = delete_result_pair(stem)
+        if not removed:
+            dl_md, dl_json = _empty_downloads()
+            note = f"文件不存在或不在 out/：{filename}"
+            return (
+                {},
+                "",
+                dl_md,
+                dl_json,
+                note,
+                gr.update(choices=list_out_choices(), value=None),
+                note,
+                gr.update(value=False),
+            )
+        dl_md, dl_json = _empty_downloads()
+        note = f"已删除：{', '.join(removed)}"
         return (
-            gr.update(choices=choices, value=None),
-            f"已删除：{', '.join(removed)}",
+            {},
+            "",
+            dl_md,
+            dl_json,
+            note,
+            gr.update(choices=list_out_choices(), value=None),
+            note,
+            gr.update(value=False),
         )
     except Exception as exc:  # noqa: BLE001
+        import gradio as gr
+
         return (
+            gr.update(),
+            gr.update(),
+            gr.update(),
+            gr.update(),
+            f"删除失败：{exc}",
             gr.update(choices=list_out_choices()),
             f"删除失败：{exc}",
+            gr.update(),
         )
 
 
 def _busy_ui() -> tuple[Any, ...]:
-    """Disable run while analysis runs; keep show usable; enable cancel."""
+    """Disable run/show/open while analysis runs so they cannot overwrite the view."""
     import gradio as gr
 
     return (
         "正在分析…请稍候。完成后可查看结果。"
-        "若要中断排队或当前任务，请点「取消分析」。"
-        "「查看已有结果」与文件管理不走同一长任务队列，仍可立刻使用。",
+        "点「取消分析」可取消仍在排队的任务；已经开始的下载或抽取可能仍会跑完。"
+        "分析完成前不能打开其他结果，以免和本次分析抢同一块展示区。",
         gr.update(interactive=False),  # btn_run
-        gr.update(interactive=True),  # btn_show：分析中仍可查看已有结果
+        gr.update(interactive=False),  # btn_show
+        gr.update(interactive=False),  # btn_open
         gr.update(interactive=True),  # btn_cancel
     )
 
@@ -408,6 +570,7 @@ def _idle_ui(status_msg: str | None = None) -> tuple[Any, ...]:
         status_msg or "空闲。可开始分析，或查看 / 管理本地已有结果。",
         gr.update(interactive=True),
         gr.update(interactive=True),
+        gr.update(interactive=True),
         gr.update(interactive=False),
     )
 
@@ -415,10 +578,10 @@ def _idle_ui(status_msg: str | None = None) -> tuple[Any, ...]:
 def build_app():
     import gradio as gr
 
-    with gr.Blocks(title="profit-restate 本地演示") as demo:
+    with gr.Blocks(title="科创企业盈利质量审查") as demo:
         gr.Markdown(
             """
-# profit-restate 本地演示
+# 科创企业盈利质量审查 · 本地演示
 
 本页仅供**本地演示**与结果复核，**不是信用评级**，也不输出违约概率或授信结论。
 
@@ -426,8 +589,8 @@ def build_app():
 
 **说明**
 - 「开始分析」可能较久（首次下载年报并抽取 PDF 时尤其如此，可能数分钟）。请耐心等待，勿重复点击。
-- 结果会保存为 `out/代码_年份_workpaper.md`（及同名 `.json`）。
-- 「查看已有结果」只读本地文件，**不会**排在长时间分析后面卡住；分析进行中也可查看已有结果或取消分析。
+- 结果会保存为 `out/代码_年份_workpaper.md`（及同名 `.json`）。下方列表按公司+年份各占一行。
+- 「查看已有结果」只读本地文件，**不会**排在长时间分析后面卡住。分析进行中请等完成后再打开其他结果。
             """.strip()
         )
 
@@ -459,9 +622,9 @@ def build_app():
                 label="下载结果数据（.json）", value=_NO_FILE, interactive=False
             )
 
-        gr.Markdown("### 本地已有结果（`out/` 目录）")
+        gr.Markdown("### 本地已有结果（`out/` 目录，一套结果一行）")
         file_list = gr.Dropdown(
-            label="已有结果文件（文件名 + 修改时间）",
+            label="已有结果（公司 / 年份 + 修改时间）",
             choices=list_out_choices(),
             value=None,
             interactive=True,
@@ -471,21 +634,17 @@ def build_app():
             btn_open = gr.Button("打开所选文件")
             btn_delete = gr.Button("删除所选文件", variant="stop")
         confirm_delete = gr.Checkbox(
-            label="确认删除（勾选后，「删除所选文件」才会真正删除；会同时删除配套的 .md / .json）",
+            label="确认删除（勾选后才会真正删除该套结果的 .md 与 .json）",
             value=False,
         )
         manage_note = gr.Textbox(label="管理操作提示", interactive=False)
 
         result_outputs = [summary, workpaper, dl_md, dl_json, status, file_list]
 
-        # —— 排队策略 ——
-        # 长任务「开始分析」走默认队列（concurrency_limit=1）。
-        # 「查看 / 打开 / 刷新 / 删除」全部 queue=False，不与分析抢队，避免等待页卡死。
-        # 「取消分析」cancels 分析事件，可从排队/运行态回到可操作。
         run_prep = btn_run.click(
             fn=_busy_ui,
             inputs=None,
-            outputs=[status, btn_run, btn_show, btn_cancel],
+            outputs=[status, btn_run, btn_show, btn_open, btn_cancel],
             queue=False,
             show_progress="hidden",
         )
@@ -500,7 +659,7 @@ def build_app():
         run_job.then(
             fn=lambda st: _idle_ui(st),
             inputs=[status],
-            outputs=[status, btn_run, btn_show, btn_cancel],
+            outputs=[status, btn_run, btn_show, btn_open, btn_cancel],
             queue=False,
             show_progress="hidden",
         )
@@ -511,7 +670,7 @@ def build_app():
             queue=False,
         ).then(
             fn=lambda: _idle_ui("已取消分析（若任务已在执行中，当前这一步可能仍会跑完）。"),
-            outputs=[status, btn_run, btn_show, btn_cancel],
+            outputs=[status, btn_run, btn_show, btn_open, btn_cancel],
             queue=False,
             show_progress="hidden",
         )
@@ -541,7 +700,16 @@ def build_app():
         btn_delete.click(
             fn=do_delete_selected,
             inputs=[file_list, confirm_delete],
-            outputs=[file_list, manage_note],
+            outputs=[
+                summary,
+                workpaper,
+                dl_md,
+                dl_json,
+                status,
+                file_list,
+                manage_note,
+                confirm_delete,
+            ],
             queue=False,
             show_progress="hidden",
         )

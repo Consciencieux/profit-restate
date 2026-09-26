@@ -20,7 +20,6 @@ from profit_restate.sources.fetch import (
 )
 from profit_restate.sources.pdf import extract_pages
 from profit_restate.sources.totals import read_totals
-from profit_restate.reference_opinion import build_reference_opinion
 from profit_restate.workpaper import export_workpaper
 
 
@@ -84,16 +83,6 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
         rest_dict["A_reject_reason"] = amort.reject_reason
 
     checker_dict = report.to_dict()
-    reference_opinion = build_reference_opinion(
-        code=code,
-        year=year,
-        name=name,
-        totals=totals.to_dict(),
-        footnote=footnote,
-        checker=checker_dict,
-        restate=rest_dict,
-        pending_human=pending_from_checker_dict(checker_dict),
-    )
     synthesis = None
     quality_review = None
     if rest_dict and rest_dict.get("P_star") is not None:
@@ -124,7 +113,6 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
         "checker": checker_dict,
         "restate": rest_dict,
         "citations": footnote.get("citations") or [],
-        "reference_opinion": reference_opinion,
         "synthesis": synthesis,
         "quality_review": quality_review,
     }

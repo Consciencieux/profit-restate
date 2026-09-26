@@ -3,6 +3,17 @@
 只记录本仓库（profit-restate）产品实现的变更。  
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [Unreleased]
+
+### 变更
+
+- 网页列表按公司+年份一套一行；摘要金额/比例与底稿一致；旧 JSON 不把「结论已核对」猜成通过
+- 删除结果后清空展示并取消确认勾选；分析进行中禁用查看/打开以免抢展示区
+
+### 移除
+
+- 简要参考意见：不再生成、不写入底稿与网页摘要（原先只是复述表格）
+
 ## [0.1.0] - 2026-09-26
 
 首发可用原型：科创/创业板利润还原（政府补助与研发资本化），经核对闸门后导出一页银行底稿。
@@ -12,7 +23,7 @@
 - CLI（`profit-restate`）与可选本地 Gradio 网页（`profit-restate-web` / `start-web.*`）
 - 合计直读（东财表格化披露）+ 巨潮年报发现/缓存；附注经须配置密钥的智能体抽取（locate / find_* / submit）
 - 程序核对闸门：补助不一致、摊销未采信/缺页码、明细加总不符等 → 不标 ready，可降级出试算
-- 固定步骤利润还原与一页底稿（Markdown + JSON）；简要参考意见仅依已核对数字确定性生成，未过核对则 withheld
+- 固定步骤利润还原与一页底稿（Markdown + JSON）
 - 底稿含调整后含义、跨指标综合判断；待人工事项与结果键名为中文
 - 文档：`docs/product/`、`docs/engineering/`、`AGENTS.md`、`CONTRIBUTING.md`；uv + Python 3.12
 
