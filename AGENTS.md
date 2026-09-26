@@ -1,6 +1,6 @@
 # AGENTS.md
 
-给编程 Agent / 自动改码工具看的**短约定**。产品口径在方案书仓；实现细节在工程文档。
+给编程 Agent / 自动改码工具看的**短约定**。产品主张在方案书仓；实现细节在工程文档。
 
 **工程文档（模块边界、数据源、核对器、测试）→ [docs/engineering/README.md](docs/engineering/README.md)**
 
@@ -8,7 +8,8 @@
 
 1. [docs/engineering/README.md](docs/engineering/README.md)（改代码必读）
 2. 文档地图：[docs/README.md](docs/README.md)；产品侧：[docs/product/](docs/product/README.md)
-3. 动公式或主张时：方案书仓 `docs/innovation.md` → `docs/architecture.md` → `main.tex`
+3. 动公式或主张时：方案书仓 `docs/innovation.md` → `docs/design.md` → `main.tex`
+4. 预期架构与路线图：本仓 `docs/engineering/architecture.md`、`docs/engineering/roadmap.md`
 
 ## 硬禁止（实现仓）
 

@@ -51,4 +51,4 @@ cp .env.example .env          # 必须；填写 OPENAI_API_KEY 后才能运行�
 - 不做通用粉饰识别，也不做全流程自动放贷
 - 不覆盖没有公开年报的非上市小微企业
 
-作品名称、创新说明与方案设计以方案书为准：https://gitee.com/Hackintosh_HD/gonghang-cup （GitHub：https://github.com/Consciencieux/gonghang-cup）中的 `docs/website-fields.md`、`docs/innovation.md`、`docs/architecture.md`。
+作品名称、创新说明与方案设计以方案书为准：https://gitee.com/Hackintosh_HD/gonghang-cup （GitHub：https://github.com/Consciencieux/gonghang-cup）中的 `docs/website-fields.md`、`docs/innovation.md`、`docs/design.md`。
