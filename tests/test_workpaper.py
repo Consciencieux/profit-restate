@@ -68,5 +68,6 @@ def test_fallback_synthesis_uses_table_bands():
     )
     text = fallback_synthesis(facts)
     assert "安路科技（688107）2023" in text
-    assert "自身经营未实现盈利" in text
+    assert "还原后为" in text
     assert "试算" in text
+    assert "D_S为" not in text
