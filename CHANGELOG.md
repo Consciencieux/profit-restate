@@ -9,6 +9,7 @@
 
 ### 新增
 
+- 本地 Gradio 网页入口：`profit_restate/web.py`（可选依赖 `[web]`，脚本 `profit-restate-web`）
 - 可运行原型：`profit_restate`（合计直读、附注工具、核对闸门、固定步骤调整、一页底稿、CLI）
 - 用 **uv** + Python 3.12 管理依赖（`pyproject.toml` / `uv.lock`）
 - 无 API key 时的确定性附注抽取回退

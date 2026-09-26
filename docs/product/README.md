@@ -6,7 +6,8 @@
 
 | 文档 | 说明 |
 | --- | --- |
-| [overview.md](overview.md) | **仓库简介**：链路、硬规则、怎么跑出底稿、不做什么 |
+| [overview.md](overview.md) | **仓库简介**：主要步骤、硬性约定、怎么跑出底稿、不做什么 |
+| [architecture.md](architecture.md) | **仓库布局**：目录职责表 + 仓库布局树 |
 | （本文） | 产品文档入口 |
 | `workpaper.md` | 待补：底稿字段与待人工语义 |
 | `cases.md` | 待补：选定样本后的用例与金标准对照 |

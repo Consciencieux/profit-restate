@@ -12,9 +12,11 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0.0"]
+web = ["gradio>=5.0.0"]
 
 [project.scripts]
 profit-restate = "profit_restate.cli:main"
+profit-restate-web = "profit_restate.web:main"
 
 [build-system]
 requires = ["hatchling"]

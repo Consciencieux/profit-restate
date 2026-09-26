@@ -23,6 +23,7 @@ docs/
   product/
     README.md               # 产品文档入口
     overview.md             # 仓库简介（主张、硬规则、用法）
+    architecture.md         # 目录职责 + 仓库布局
   engineering/
     README.md               # 工程文档入口
 ```
@@ -34,7 +35,7 @@ docs/
 - `engineering/architecture.md` — 本仓模块图与和方案书架构的映射  
 - `engineering/data-sources.md` — 巨潮 PDF、东财表格直读、真 XBRL 缺口  
 
-仓库简介已放在 [`product/overview.md`](product/overview.md)。
+仓库简介已放在 [`product/overview.md`](product/overview.md)。目录与布局已放在 [`product/architecture.md`](product/architecture.md)。
 
 ## 写作约定
 

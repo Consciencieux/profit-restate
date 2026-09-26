@@ -16,6 +16,18 @@ cp .env.example .env          # 可选；无 key 也可跑确定性抽取
 uv run pytest -q              # 当前无金标准用例测试
 ```
 
+本地网页演示（可选依赖，不装不影响命令行）：
+
+```bash
+uv sync --extra web
+uv run profit-restate-web
+```
+
+也可以使用仓库根目录的跨平台启动脚本：
+- macOS / Linux：在仓库根目录终端运行 `./start-web.sh`。
+- Windows（双击）：在文件管理器中双击 `start-web.bat`。
+- Windows（终端）：在仓库根目录运行 `start-web.bat`。
+
 底稿在 `out/`，年报缓存在 `data/cache/`（均不入库）。
 
 ## 读哪里
