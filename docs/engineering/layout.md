@@ -25,7 +25,7 @@ profit-restate/
 │   │   └── app.py            # Gradio 布局与事件
 │   ├── pipeline.py           # 单公司单年份端到端编排
 │   ├── paths.py              # ROOT / data / cache / out 路径
-│   ├── checker.py            # 程序核对（缺数、摊销采信、页码、submit 对账等；两套补助差仅备查）
+│   ├── checker.py            # 程序核对（待核验三类程序问题；两套补助差仅备查）
 │   ├── restate.py            # 固定利润调整计算（不经大模型）
 │   ├── workpaper.py          # 写出一页结果说明（.md + .json；章节顺序见 architecture「导出」）
 │   ├── sources/              # 数据源适配

@@ -3,7 +3,7 @@
 科创企业政府补助与研发资本化的**利润还原**实现：主路径为须配置接口密钥的智能体附注抽取，经程序核对与固定步骤调整后导出一页完整结果说明。
 
 - 方案书：[Gitee](https://gitee.com/Hackintosh_HD/gonghang-cup) · [GitHub](https://github.com/Consciencieux/gonghang-cup)
-- 演示样本：待补（公司列表为空，待重新选定后再写入用例）
+- 演示样本：待补（选定后再写入用例）
 
 **产品说明（仓库简介、结果说明怎么用）→ [docs/product/](docs/product/README.md)**（建议先读 [overview.md](docs/product/overview.md)）
 
