@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from profit_restate.checker import (
-    amortization_yuan_for_restate,
     blocked_from_checker_dict,
     check_pipeline,
     decide_amortization,
@@ -134,7 +133,6 @@ def test_amortization_equals_c_plus_e_pending_not_silently_zeroed():
     assert dec.reject_reason == "looks_like_rd_total"
     assert dec.extracted == a
     assert dec.applied == 0.0
-    assert amortization_yuan_for_restate(footnote, totals) == 0.0
 
 
 def test_amortization_near_c_plus_e_within_relative_tol():
@@ -188,7 +186,6 @@ def test_amortization_real_value_passes():
     dec = decide_amortization(footnote, totals)
     assert dec.accepted is True
     assert dec.applied == 500_000.0
-    assert amortization_yuan_for_restate(footnote, totals) == 500_000.0
 
 
 def test_amortization_larger_than_c_plus_e_not_flagged():

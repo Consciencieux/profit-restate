@@ -223,24 +223,6 @@ def _tool_result_for_messages(name: str, result: Any) -> str:
     return json.dumps(result, ensure_ascii=False)[:12000]
 
 
-def _update_partial(partial: dict, name: str, result: Any) -> None:
-    """Track amounts from find_* for optional safety (never auto-submit)."""
-    if not isinstance(result, dict) or not result.get("ok"):
-        return
-    if name == "find_non_recurring_grant" and result.get("S_nr_yuan") is not None:
-        partial["S_nr_yuan"] = result["S_nr_yuan"]
-        if result.get("page") is not None:
-            partial["S_nr_page"] = result["page"]
-    elif name == "find_rd_capitalization" and result.get("C_yuan") is not None:
-        partial["C_yuan"] = result["C_yuan"]
-        if result.get("page") is not None:
-            partial["C_page"] = result["page"]
-    elif name == "find_pl_grant_total" and result.get("pl_grant_total_yuan") is not None:
-        partial["pl_grant_total_yuan"] = result["pl_grant_total_yuan"]
-        if result.get("page") is not None:
-            partial["pl_grant_page"] = result["page"]
-
-
 _C_ROW_LABELS = frozenset({"资本化研发投入", "资本化研发支出"})
 
 
@@ -425,7 +407,6 @@ def run_agent_loop(
 
     submitted: dict | None = None
     ended_plain = False  # 无 tool_calls 的纯文本结束；不续问、不 nudge
-    partial: dict = {}  # find_* 已得金额；仅配合末步强制 submit，不静默代提
     tool_log: list[dict[str, Any]] = []
     with httpx.Client(timeout=120.0) as client:
         for step in range(max_steps):
@@ -473,7 +454,6 @@ def run_agent_loop(
                 except json.JSONDecodeError:
                     args = {}
                 result = _dispatch(pages, fn, args)
-                _update_partial(partial, fn, result)
                 tool_log.append({"name": fn, "result": result})
                 if fn == "submit_footnote_fields" and result.get("ok"):
                     submitted = result["submitted"]

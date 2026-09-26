@@ -181,7 +181,7 @@ def fallback_synthesis(facts: dict[str, Any]) -> str:
             text += f"（约占收入{facts['补助占收入']}）"
         text += "已从利润中扣除。"
         if pl is not None and abs(pl - s) > 0.1:
-            text += "计入损益补助合计与非经常口径不一致，扣除额尚未定论。"
+            text += "计入损益补助合计与非经常口径不一致，扣除仍按非经常补助，不作改数凑平。"
     if c is None or abs(c) < 0.05:
         text += "本期研发未资本化，不存在把研发支出留在开发支出里抬高利润。"
     else:

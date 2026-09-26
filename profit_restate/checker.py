@@ -117,12 +117,6 @@ def _degrades_conclusion(name: str) -> bool:
     return n in _DEGRADE_NAMES or n.startswith("摊销疑似")
 
 
-def pending_degrades_conclusion(pending: Any) -> bool:
-    if not pending:
-        return False
-    return any(_degrades_conclusion(item_name(i)) for i in pending)
-
-
 def conclusion_verified_from_checker_dict(d: dict[str, Any] | None) -> bool:
     """Read 结论已核对; derive from pending names if older JSON lacks the key."""
     if not d:
@@ -265,11 +259,6 @@ def decide_amortization(footnote: dict, totals: dict) -> AmortizationDecision:
         reject_reason=None,
         page=page,
     )
-
-
-def amortization_yuan_for_restate(footnote: dict, totals: dict) -> float:
-    """兼容旧调用：返回计入还原的摊销（未采信为 0）。"""
-    return decide_amortization(footnote, totals).applied
 
 
 def check_pipeline(
