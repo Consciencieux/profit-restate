@@ -250,7 +250,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
         f"- 资本化政策：{f.get('policy_text') or '（未抽出）'}",
         f"- 问询函：{f.get('inquiry_text') or '无'}",
         "",
-        "## 引用链",
+        "## 事实出处",
         "",
     ]
     if not cites:
