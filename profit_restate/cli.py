@@ -29,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             payload = run(args.code, args.year, force_fetch=args.force_fetch)
         except Exception as exc:  # noqa: BLE001 — surface a concise Chinese CLI error
-            print(f"运行失败：{exc}", file=sys.stderr)
+            print(str(exc), file=sys.stderr)
             return 1
         print(json.dumps({
             "code": payload["code"],

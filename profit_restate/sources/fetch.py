@@ -29,14 +29,19 @@ def fetch_annual_report(code: str, year: int, *, force: bool = False) -> Path:
     url = _discover_cninfo_pdf(code, year)
     if not url:
         raise FileNotFoundError(
-            f"No PDF URL for {code} {year}. cninfo discovery returned nothing."
+            f"【数据源】未能找到 {code} {year} 年报 PDF（巨潮发现无结果）。"
         )
 
     headers = {"User-Agent": UA, "Referer": "https://www.cninfo.com.cn/"}
-    with httpx.Client(timeout=120.0, follow_redirects=True, headers=headers) as client:
-        r = client.get(url)
-        r.raise_for_status()
-        dest.write_bytes(r.content)
+    try:
+        with httpx.Client(timeout=120.0, follow_redirects=True, headers=headers) as client:
+            r = client.get(url)
+            r.raise_for_status()
+            dest.write_bytes(r.content)
+    except httpx.HTTPError as exc:
+        raise RuntimeError(
+            f"【数据源】年报下载失败（{code} {year}）：无法获取 PDF。"
+        ) from exc
 
     meta = CACHE / f"{code}_{year}.meta.json"
     meta.write_text(

@@ -54,7 +54,8 @@ def do_run(
         md = md_path.read_text(encoding="utf-8") if md_path.is_file() else ""
         return summary, md
     except Exception as exc:  # noqa: BLE001 — surface to UI, keep process alive
-        msg = f"运行失败：{exc}"
+        # 分类文案（【配置】/【模型】/…）原样展示，不加二次包装
+        msg = str(exc)
         return {"error": msg}, msg
 
 
@@ -101,7 +102,7 @@ def do_show(code: str, year: Any) -> tuple[dict[str, Any], str]:
                 summary["json_note"] = "配套 JSON 无法解析，仅展示 Markdown。"
         return summary, md
     except Exception as exc:  # noqa: BLE001 — surface to UI, keep process alive
-        msg = f"读取底稿失败：{exc}"
+        msg = str(exc)
         return {"error": msg}, msg
 
 

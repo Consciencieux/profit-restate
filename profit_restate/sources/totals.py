@@ -66,7 +66,9 @@ def read_totals(code: str, year: int, pdf_path) -> Totals:
 
     if totals.P is None or totals.R is None or totals.E is None:
         missing = [k for k, v in (("P", totals.P), ("R", totals.R), ("E", totals.E)) if v is None]
-        raise RuntimeError(f"Direct-read missing fields {missing} for {code} {year}")
+        raise RuntimeError(
+            f"【数据源】合计直读失败：缺少字段 {missing}（{code} {year}）。"
+        )
 
     if totals.source == "unset":
         totals.source = "statement_parse"

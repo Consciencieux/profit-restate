@@ -23,7 +23,12 @@ def extract_pages(pdf: Path, *, force: bool = False) -> list[dict]:
     try:
         pages = _extract_pymupdf(pdf)
     except Exception:
-        pages = _extract_ghostscript(pdf)
+        try:
+            pages = _extract_ghostscript(pdf)
+        except Exception as exc:
+            raise RuntimeError(
+                f"【数据源】PDF 抽页失败：无法从 {pdf.name} 提取文本。"
+            ) from exc
 
     cache.write_text(json.dumps(pages, ensure_ascii=False), encoding="utf-8")
     return pages
@@ -65,4 +70,4 @@ def get_page_text(pages: list[dict], page: int) -> str:
     for p in pages:
         if p["page"] == page:
             return p["text"]
-    raise KeyError(f"page {page} not in extract")
+    raise KeyError(f"【程序】页码 {page} 不在抽页结果中")

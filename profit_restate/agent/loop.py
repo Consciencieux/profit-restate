@@ -182,21 +182,42 @@ def _dispatch(pages: list[dict], name: str, args: dict) -> Any:
         return table.find_pl_grant_total(pages, args.get("hint_pages"))
     if name == "submit_footnote_fields":
         return {"ok": True, "submitted": args}
-    return {"ok": False, "error": f"unknown tool {name}"}
+    return {"ok": False, "error": f"【程序】未知工具 {name}"}
 
 
 def _raise_api_error(response: httpx.Response) -> None:
-    """Raise a user-facing Chinese error for an unsuccessful model request."""
+    """Raise a categorized user-facing Chinese error for an unsuccessful model request."""
     if response.status_code in {401, 403}:
         raise RuntimeError(
-            "智能体接口认证失败：密钥无效或无权，请检查 .env 中的 "
+            "【配置】接口认证失败（HTTP "
+            f"{response.status_code}）：密钥无效或无权，请检查 .env 中的 "
             "OPENAI_API_KEY；如使用兼容接口，也请检查 OPENAI_BASE_URL。"
         )
     if response.is_error:
         raise RuntimeError(
-            f"智能体接口请求失败（HTTP {response.status_code}）："
-            "请检查 .env 中的 OPENAI_BASE_URL、MODEL 配置及接口服务。"
+            f"【配置】接口请求失败（HTTP {response.status_code}）："
+            "请检查 OPENAI_BASE_URL、MODEL 或接口服务状态。"
         )
+
+
+def _last_text_snippet(messages: list[dict], limit: int = 200) -> str:
+    """取对话中最近一段非空文本，供【模型】报错末次摘要。"""
+    for m in reversed(messages):
+        content = m.get("content")
+        if isinstance(content, str) and content.strip():
+            s = " ".join(content.strip().split())
+            return s[:limit]
+        if isinstance(content, list):
+            parts: list[str] = []
+            for p in content:
+                if isinstance(p, dict) and p.get("type") == "text":
+                    parts.append(str(p.get("text") or ""))
+                elif isinstance(p, str):
+                    parts.append(p)
+            joined = " ".join("".join(parts).split())
+            if joined:
+                return joined[:limit]
+    return ""
 
 
 def _normalize_footnote(raw: dict) -> dict:
@@ -221,8 +242,8 @@ def run_agent_loop(
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError(
-            "请先在 .env 中填写 OPENAI_API_KEY；如使用兼容接口，还需检查或填写 "
-            "OPENAI_BASE_URL，配置后才能运行智能体抽取。"
+            "【配置】未配置 OPENAI_API_KEY：请在 .env 中填写；"
+            "如使用兼容接口，还需配置 OPENAI_BASE_URL。"
         )
 
     base = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
@@ -241,6 +262,7 @@ def run_agent_loop(
     ]
 
     submitted: dict | None = None
+    ended_plain = False  # 无 tool_calls 的纯文本结束；不续问、不 nudge
     with httpx.Client(timeout=120.0) as client:
         for _ in range(max_steps):
             try:
@@ -259,20 +281,20 @@ def run_agent_loop(
                 )
             except httpx.HTTPError as exc:
                 raise RuntimeError(
-                    "智能体接口请求失败：无法连接接口或请求超时，请检查 .env 中的 "
-                    "OPENAI_BASE_URL 和网络连接。"
+                    "【网络】无法连接或超时：请检查网络与 OPENAI_BASE_URL。"
                 ) from exc
             _raise_api_error(r)
             try:
                 msg = r.json()["choices"][0]["message"]
             except (ValueError, KeyError, IndexError, TypeError) as exc:
                 raise RuntimeError(
-                    "智能体未完成提交：接口返回格式异常；不会退回关键词抽取。"
-                    "请检查模型和 .env 配置后重试。"
+                    "【程序】接口返回格式异常：无法解析 choices[0].message。"
                 ) from exc
             messages.append(msg)
             tool_calls = msg.get("tool_calls") or []
             if not tool_calls:
+                # 未调用工具（含未 submit）则立刻结束，不做续问
+                ended_plain = True
                 break
             for tc in tool_calls:
                 fn = tc["function"]["name"]
@@ -295,8 +317,13 @@ def run_agent_loop(
                 break
 
     if submitted is None:
-        raise RuntimeError(
-            "智能体未完成提交：模型循环结束前没有调用 "
-            "submit_footnote_fields；不会退回关键词抽取。请检查模型和 .env 配置后重试。"
-        )
+        snippet = _last_text_snippet(messages, 200)
+        if ended_plain:
+            detail = "模型以纯文本结束且未调用 submit_footnote_fields"
+        else:
+            detail = "模型循环耗尽仍未调用 submit_footnote_fields"
+        err = f"【模型】{detail}"
+        if snippet:
+            err += f"；末次摘要：{snippet}"
+        raise RuntimeError(err)
     return _normalize_footnote(submitted)
