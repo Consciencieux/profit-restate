@@ -1,6 +1,6 @@
 [project]
 name = "profit-restate"
-version = "0.1.0"
+version = "0.1.1"
 description = "Restate SCI/ChiNext profits for gov grants and R&D capitalization; one-page bank workpaper."
 readme = "README.md"
 requires-python = ">=3.12,<3.14"
