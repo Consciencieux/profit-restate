@@ -208,6 +208,14 @@ def _to_markdown(p: dict[str, Any]) -> str:
     if deferred_amt is not None:
         dp = f.get("asset_related_other_income_page")
         deferred_note = f"{dp}；与资产相关计入其他收益" if dp is not None else "与资产相关计入其他收益"
+        other = f.get("deferred_transfer_yuan")
+        if other is not None:
+            try:
+                differs = abs(float(other) - float(deferred_amt)) > 1.0
+            except (TypeError, ValueError):
+                differs = True
+            if differs:
+                deferred_note += "；负债项目转入口径仅见事实出处"
     else:
         deferred_amt = f.get("deferred_transfer_yuan")
         deferred_note = str(f.get("deferred_page", "—"))

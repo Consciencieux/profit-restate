@@ -89,6 +89,32 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "非经常补助：1,725.0 万元（第232页）；还原用此口径" in md
 
 
+def test_beicha_marks_deferred_measure_used():
+    payload = _anluo_payload()
+    payload["footnote"].update(
+        {
+            "asset_related_other_income_yuan": 6_038_775.06,
+            "asset_related_other_income_page": 207,
+            "deferred_transfer_yuan": 16_899_580.06,
+            "deferred_page": 207,
+        }
+    )
+    md = _to_markdown(payload)
+    assert (
+        "递延转入：603.9 万元（207；与资产相关计入其他收益；负债项目转入口径仅见事实出处）"
+        in md
+    )
+
+
+def test_beicha_deferred_falls_back_to_liability_line():
+    payload = _anluo_payload()
+    payload["footnote"].update(
+        {"deferred_transfer_yuan": 16_899_580.06, "deferred_page": 207}
+    )
+    md = _to_markdown(payload)
+    assert "递延转入：1,690.0 万元（207）" in md
+
+
 def test_fallback_synthesis_uses_table_bands():
     facts = synthesis_facts(
         code="688107",

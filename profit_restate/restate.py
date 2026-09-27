@@ -1,4 +1,4 @@
-"""Fixed restatement formulas — copy of main.tex; no LLM."""
+"""Fixed restatement formulas — implementation is authoritative; proposal keeps no symbol table. No LLM."""
 
 from __future__ import annotations
 
