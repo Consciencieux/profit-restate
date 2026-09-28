@@ -56,15 +56,18 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "综合判断：" not in md
     assert md.index("## 基础数据") < md.index("## 政府补助审查") < md.index("## 研发资本化审查")
     assert md.index("## 研发资本化审查") < md.index("## 综合调整结果") < md.index("## 年报问询")
-    assert md.index("### 资本化依据") < md.index("## 年报问询")
+    assert md.index("## 研发资本化审查") < md.index("## 综合调整结果") < md.index("## 年报问询")
+    assert "资本化政策：" in md
+    assert md.index("资本化政策：") < md.index("## 综合调整结果")
     assert md.index("## 年报问询") < md.index("## 关键事实与来源")
     assert md.index("## 关键事实与来源") < md.index("## 盈利质量审查")
     assert "## 调整项" not in md
     assert "## 项目级补助" not in md
     assert "## 调整后" not in md
     assert "\n## 资本化依据\n" not in md
-    assert "### 资本化依据" in md
-    assert "资本化政策（第 135 页" in md
+    assert "### 资本化依据" not in md
+    assert "资本化政策：" in md
+    assert "本期判断：" in md
     assert "研究阶段支出计入当期损益" in md
     assert "未摘到与补助或资本化有关的问询回复" not in md
     assert "## 年报问询" in md
@@ -310,7 +313,7 @@ def test_fosun_like_skips_grant_contrast_table():
     assert "### 敏感性对照" not in md
     assert "对照利润（扣除计入损益补助" not in md
     assert "## 研发资本化审查" in md
-    assert md.index("### 资本化依据") < md.index("## 综合调整结果")
+    assert md.index("资本化政策：") < md.index("## 综合调整结果")
 
 
 def test_beicha_deferred_balance_when_extracted():

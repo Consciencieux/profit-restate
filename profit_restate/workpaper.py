@@ -510,17 +510,29 @@ def _to_markdown(p: dict[str, Any]) -> str:
 
     policy = str(f.get("policy_text") or "").strip()
     if policy:
-        lines += ["", "### 资本化依据", ""]
         page = f.get("policy_page")
-        if page not in {None, "", "—"}:
-            lines.append(f"资本化政策（第 {page} 页；原文见「关键事实与来源」）：")
-        lines.append(_policy_brief(policy))
-        lines.append(
-            f"本期情况：资本化研发 {_w(f.get('C_yuan'))} 万元"
-            + ("，未发生费用确认后移。" if (f.get("C_yuan") in {None, 0, 0.0}) else "，已按规则计回费用。")
+        page_bit = f"（{_page_str(page)}）" if page not in {None, "", "—"} else ""
+        lines += [
+            "",
+            f"资本化政策：{_policy_brief(policy).rstrip('。')}{page_bit}。原文见「关键事实与来源」。",
+        ]
+        c_yuan = f.get("C_yuan")
+        zero_c = c_yuan in {None, 0, 0.0} or (
+            isinstance(c_yuan, (int, float)) and abs(float(c_yuan)) < 0.05
         )
+        if zero_c:
+            lines.append("本期判断：本期未发生研发支出资本化。")
+        else:
+            lines.append(f"本期判断：资本化研发 {_w(c_yuan)} 万元，已按规则计回费用。")
     else:
-        lines += ["", "### 资本化依据：无", ""]
+        c_yuan = f.get("C_yuan")
+        zero_c = c_yuan in {None, 0, 0.0} or (
+            isinstance(c_yuan, (int, float)) and abs(float(c_yuan)) < 0.05
+        )
+        if zero_c:
+            lines += ["", "本期判断：本期未发生研发支出资本化。"]
+        elif c_yuan is not None:
+            lines += ["", f"本期判断：资本化研发 {_w(c_yuan)} 万元，已按规则计回费用。"]
     lines += ["", "## 综合调整结果", ""]
     if isinstance(r, dict) and r.get("P_star") is not None:
         lines += [
