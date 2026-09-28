@@ -4,6 +4,6 @@
 
 ## 待办
 
-1. **金标准测试**：在 `tests/` 放入固定年报片段或核定答案，覆盖抽取字段、核对失败、调整计算。
+（暂无）
 
-演示样本名单与跑通状态见 [product/overview.md](../product/overview.md)；补齐核定答案后与方案书案例节、`tests/` 对齐。
+演示样本与跑通状态见 [product/overview.md](../product/overview.md)。`tests/test_golden_demo.py` 为内部回归（不写入方案书交付叙事）。

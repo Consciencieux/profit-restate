@@ -13,6 +13,7 @@ from profit_restate.checker import (
     item_name,
     pending_from_checker_dict,
 )
+from profit_restate.judgment import grant_contrast_material
 from profit_restate.paths import wan_round, yuan_to_wan
 
 _PENDING_KIND_PREFIXES = ("年报口径：", "抽取未完成：")
@@ -50,6 +51,8 @@ def indicator_how_to_read(rest: dict[str, Any]) -> dict[str, Any]:
         "D_S_R": _fmt_pct(rest.get("D_S_R")),
         "kappa": _fmt_pct(rest.get("kappa")),
         "rho_star": _fmt_pct(rest.get("rho_star")),
+        "计入损益补助占利润": _fmt_pct(rest.get("D_pl")),
+        "对照利润": _fmt_wan(rest.get("P_star_pl")),
     }
 
 
@@ -86,6 +89,7 @@ def summary_from_payload(payload: dict[str, Any]) -> dict[str, Any]:
         "结论已核对": conclusion_for_summary(checker, live=True),
         "待人工核验": pending_labels_for_summary(pending_from_checker_dict(checker)),
         **indicator_how_to_read(rest),
+        "显示敏感性对照": grant_contrast_material(rest, payload.get("footnote")),
         "结果说明文件": payload.get("workpaper_md"),
         "结果数据文件": payload.get("workpaper_json"),
     }
@@ -114,6 +118,7 @@ def summary_from_files(
                     "结论已核对": conclusion_for_summary(checker, live=False),
                     "待人工核验": pending_labels_for_summary(pending),
                     **indicator_how_to_read(rest),
+                    "显示敏感性对照": grant_contrast_material(rest, data.get("footnote")),
                 }
             )
         except json.JSONDecodeError:
@@ -156,6 +161,11 @@ def summary_markdown(summary: dict[str, Any] | None) -> str:
     ]
     if summary.get("还原利润"):
         lines.append(f"- 还原利润：{summary['还原利润']}")
+    if summary.get("显示敏感性对照") and summary.get("计入损益补助占利润"):
+        line = f"- 敏感性对照：计入损益补助占利润 {summary['计入损益补助占利润']}"
+        if summary.get("对照利润"):
+            line += f"；全额扣除后对照利润 {summary['对照利润']}（不改变还原）"
+        lines.append(line)
     if summary.get("说明"):
         lines.append(f"- {summary['说明']}")
     return "\n".join(lines)

@@ -243,3 +243,51 @@ def test_run_progress_covers_status_only():
     busy_out_ids = [getattr(c, "elem_id", None) for c in busy_fns[0].outputs]
     assert "saved-results" in busy_out_ids
     assert "run-status" in busy_out_ids
+
+
+def test_summary_shows_sensitivity_when_material():
+    payload = {
+        "code": "688696",
+        "year": 2025,
+        "name": "极米科技",
+        "checker": {"是否阻断": False, "结论已核对": True, "待人工": []},
+        "restate": {
+            "P": 133_170_331.94,
+            "S_nr": 22_872_811.93,
+            "S_pl": 91_501_456.78,
+            "P_star": 110_297_520.01,
+            "D_S": 0.171756,
+            "D_pl": 0.687101,
+            "P_star_pl": 41_668_875.16,
+        },
+        "workpaper_md": "/tmp/x.md",
+        "workpaper_json": "/tmp/x.json",
+    }
+    summary = summary_from_payload(payload)
+    assert summary["显示敏感性对照"] is True
+    assert summary["计入损益补助占利润"] == "68.7%"
+    md = summary_markdown(summary)
+    assert "敏感性对照：计入损益补助占利润 68.7%" in md
+    assert "对照利润 4,166.9万元（不改变还原）" in md
+
+
+def test_summary_hides_sensitivity_when_low():
+    payload = {
+        "code": "600196",
+        "year": 2025,
+        "checker": {"是否阻断": False, "结论已核对": True, "待人工": []},
+        "restate": {
+            "P": 5_111_983_263.87,
+            "S_nr": 154_940_119.96,
+            "S_pl": 169_802_882.70,
+            "P_star": 3_880_316_288.21,
+            "D_pl": 0.033217,
+            "P_star_pl": 3_865_453_525.47,
+        },
+        "workpaper_md": "/tmp/x.md",
+        "workpaper_json": "/tmp/x.json",
+    }
+    summary = summary_from_payload(payload)
+    assert summary["显示敏感性对照"] is False
+    md = summary_markdown(summary)
+    assert "敏感性对照" not in md

@@ -10,7 +10,7 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 echo "正在同步网页依赖……"
-uv sync --python 3.12 --extra web
+uv sync --python 3.12 --extra web --extra dev
 
 echo "正在启动 Gradio 网页……"
 uv run profit-restate-web

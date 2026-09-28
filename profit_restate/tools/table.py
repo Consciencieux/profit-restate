@@ -285,13 +285,26 @@ def find_pl_grant_total(pages: list[dict], hint_pages: list[int] | None = None) 
 
 # 递延收益—政府补助期末余额。禁止把「涉及政府补助的负债项目」合计
 # （含其他应付款 / 尚未满足条件款项）当成余额。
-_DEFERRED_NOTE_HEAD_RE = re.compile(r"(?:^|\n)\s*(?:\d+[、.．]\s*)?递延\s*收益\s*(?:\n|$)")
-_LIABILITY_GRANT_HEAD_RE = re.compile(r"涉及政府补助的负债项目")
-_GOV_GRANT_ROW_RE = re.compile(r"政府\s*补助")
-_DEFERRED_ROW_RE = re.compile(r"递延\s*收益")
-_WIDE_TOTAL_STOP_RE = re.compile(
-    r"其他应付款|尚未满足政府补助条件|合计|与资产相关|与收益相关"
+_DEFERRED_NOTE_HEAD_RE = re.compile(
+    r"(?:^|\n)\s*(?:\d+[、.．]|（\d+）|\(\d+\))\s*递\s*延\s*收\s*益\s*(?:\n|$)"
 )
+_LIABILITY_GRANT_HEAD_RE = re.compile(
+    r"涉\s*及\s*政\s*府\s*补\s*助\s*的\s*负\s*债\s*项\s*目"
+)
+_GOV_GRANT_ROW_RE = re.compile(r"政\s*府\s*补\s*助")
+_DEFERRED_ROW_RE = re.compile(r"递\s*延\s*收\s*益")
+_WIDE_TOTAL_STOP_RE = re.compile(
+    r"其\s*他\s*应\s*付\s*款|尚未满足政府补助条件|合\s*计|与?\s*资产\s*相\s*关|与?\s*收益\s*相\s*关"
+)
+# PDF 常把长金额拆行：「760,050,6 25.49」「5,995,000 .00」「33,920,652. 32」。
+# 只在断裂处拼接：千分位组内 1–2 位后断、小数点后断、小数点前断。
+_SPLIT_AMOUNT_COMMA = re.compile(r"(?<=,)(\d{1,2})\s+(?=\d)")
+_SPLIT_AMOUNT_DOT = re.compile(r"(?<=\d\.)\s+(?=\d)|(?<=\d)\s+(?=\.\d)")
+
+
+def _join_split_amounts(text: str) -> str:
+    text = _SPLIT_AMOUNT_COMMA.sub(r"\1", text)
+    return _SPLIT_AMOUNT_DOT.sub("", text)
 
 
 def _nums_in(text: str, *, min_abs: float = 1000.0) -> list[float]:
@@ -349,9 +362,11 @@ def _deferred_from_liability_rows(page: int, text: str) -> dict[str, Any] | None
     if stop:
         section = section[: stop.start()]
     endings: list[float] = []
-    for m in _DEFERRED_ROW_RE.finditer(section):
-        # 标题行「涉及…负债项目」之后的「递延收益」才是行名
-        window = section[m.end() : m.end() + 220]
+    matches = list(_DEFERRED_ROW_RE.finditer(section))
+    for i, m in enumerate(matches):
+        # 窗口止于下一行名；否则末列会串入下一行，重复计数
+        end = matches[i + 1].start() if i + 1 < len(matches) else m.end() + 220
+        window = section[m.end() : end]
         cut = _WIDE_TOTAL_STOP_RE.search(window)
         if cut:
             window = window[: cut.start()]
@@ -374,7 +389,7 @@ def find_deferred_grant_balance(
     pages: list[dict], hint_pages: list[int] | None = None
 ) -> dict[str, Any]:
     """递延收益—政府补助期末余额。合计行与未达标其他应付款不得计入。"""
-    by_page = {p["page"]: p["text"] for p in pages}
+    by_page = {p["page"]: _join_split_amounts(p.get("text") or "") for p in pages}
     order = list(by_page)
     if hint_pages:
         hinted = [p for p in hint_pages if p in by_page]
@@ -387,6 +402,15 @@ def find_deferred_grant_balance(
             note_hit = _deferred_from_note_section(page, text)
         if row_hit is None:
             row_hit = _deferred_from_liability_rows(page, text)
+            if row_hit is None and isinstance(page, int):
+                # 表题可能在上一页末尾（如 p238 题、p239 表体）
+                prev = by_page.get(page - 1)
+                if (
+                    prev
+                    and _LIABILITY_GRANT_HEAD_RE.search(prev)
+                    and _DEFERRED_ROW_RE.search(text)
+                ):
+                    row_hit = _deferred_from_liability_rows(page, prev[-300:] + text)
     if note_hit is not None:
         return note_hit
     if row_hit is not None:

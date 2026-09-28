@@ -11,7 +11,7 @@ if errorlevel 1 (
 )
 
 echo 正在同步网页依赖……
-uv sync --python 3.12 --extra web
+uv sync --python 3.12 --extra web --extra dev
 if errorlevel 1 (
     echo uv 同步网页依赖失败。
     pause
