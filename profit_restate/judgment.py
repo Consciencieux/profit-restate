@@ -364,7 +364,7 @@ def render_grant_item(j: GrantJudgment, *, amort_note: str | None = None) -> str
     d_s = _pct(m.get("D_S"))
     d_pl = _pct(m.get("D_pl"))
     p_pl = _wan(m.get("P_star_pl"))
-    parts: list[str] = ["本项结论："]
+    parts: list[str] = []
 
     if j.core_impact == "unknown":
         parts.append("非经常性补助不足以形成核心还原判断。")
@@ -430,7 +430,7 @@ def render_capex_item(
     c = m.get("C")
     kappa = _pct(m.get("kappa"))
     a_applied = _wan(m.get("A_applied"))
-    parts: list[str] = ["本项结论："]
+    parts: list[str] = []
     if j.capitalization_level == "none" or j.expense_deferment == "none":
         parts.append(
             f"本期资本化研发为 0，不存在通过资本化将研发费用递延确认的问题。"

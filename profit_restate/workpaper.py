@@ -364,7 +364,7 @@ def _policy_brief(text: str, *, limit: int = 180) -> str:
         return ""
     parts = ["研究阶段支出计入当期损益；开发阶段支出在满足规定条件后资本化。"]
     if any(k in raw for k in ("技术可行", "经济可行", "可行性研究")):
-        parts.append("公司以技术可行性或经济可行性作为研究阶段与开发阶段的划分标准。")
+        parts.append("公司以技术可行性及经济可行性研究作为研究阶段与开发阶段的划分标准。")
     elif "划分" in raw and ("研究" in raw and "开发" in raw):
         parts.append("年报披露了研究阶段与开发阶段的划分标准。")
     return "".join(parts)
@@ -446,12 +446,14 @@ def _to_markdown(p: dict[str, Any]) -> str:
         lines += [
             "## 核对状态",
             "",
-            "程序核对通过，没有需要人工补看的抽取或对账问题。",
+            "核对状态：已通过｜无需人工核验",
             "",
         ]
     else:
         lines += [
             "## 核对状态",
+            "",
+            "核对状态：待人工核验",
             "",
             "下列事项未通过程序核对，调整后数字仅供对照，不能写成已核对通过。",
             "",
@@ -582,13 +584,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
             f"| $+$ 采信摊销 $A$ | {_w(a_applied)} |",
             f"| 调整后利润 $P^{{\\ast}}$ | {_w(r.get('P_star'))} |",
         ]
-        table_syn = (p.get("synthesis") or "").strip()
-        if not table_syn:
-            table_syn = "已还原指标，但核心结论未生成。"
-        table_syn = _norm_pages(table_syn)
-        if table_syn.startswith("综合判断"):
-            table_syn = table_syn.split("：", 1)[-1].lstrip()
-        lines += ["", table_syn, ""]
+        lines.append("")
     else:
         lines += [
             "**无法还原（输入不全）** — 核对器已拦截或缺必要字段；见核对状态。",
