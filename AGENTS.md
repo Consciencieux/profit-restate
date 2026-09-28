@@ -1,6 +1,6 @@
 # AGENTS.md
 
-给编程 Agent / 自动改码工具看的**短约定**。产品主张在方案书仓；实现细节在工程文档。
+给编程 Agent / 自动改码工具看的**短约定**。方案书管设计口径与公式主张；本仓代码与测试管运行事实；实现细节在工程文档。
 
 **工程文档（模块边界、数据源、核对器、测试）→ [docs/engineering/README.md](docs/engineering/README.md)**
 
@@ -24,8 +24,8 @@
 
 | 改动 | 同步 |
 | --- | --- |
-| 公式 / $D_S$ 规则 | `profit_restate/restate.py` + 方案书 `main.tex` 与 docs |
-| 表下综合判断 / 文末审查（实现） | `profit_restate/judgment.py` + `profit_restate/agent/synthesis.py` + `docs/engineering/architecture.md` |
+| 公式 / $D_S$ 规则 | 主张→方案书；运行→`profit_restate/restate.py` + 测试；再同步 docs |
+| 本项结论 / 文末审查（实现） | `profit_restate/judgment.py` + `profit_restate/agent/synthesis.py` + `docs/engineering/architecture.md` |
 | 金标准断言 | `tests/` + 方案书案例节 |
 | 模块边界 / 网页实现 / 核对实现 | `docs/engineering/architecture.md` 等 |
 | 仓库目录树 / 路径布局 | `docs/engineering/layout.md` |

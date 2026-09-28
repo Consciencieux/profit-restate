@@ -13,7 +13,7 @@
 
 - 作品主张与主要步骤
 - 结果说明栏位、两套补助只进备查、待核验三类程序问题如何读（年报口径 / 抽取未完成）
-- 案例与验收数字（选定样本后与方案书、`tests/` 对齐）
+- 案例与验收数字（名单与金标准进度见 [overview.md](overview.md) / [roadmap](../engineering/roadmap.md)）
 
 ## 不放这里
 
@@ -23,6 +23,6 @@
 
 ## 真相源
 
-公式与创新叙事以方案书为准：https://gitee.com/Hackintosh_HD/gonghang-cup（GitHub：https://github.com/Consciencieux/gonghang-cup；`main.tex`、`docs/innovation.md`、`docs/design.md`）。
+设计口径与公式主张以方案书为准：https://gitee.com/Hackintosh_HD/gonghang-cup（GitHub：https://github.com/Consciencieux/gonghang-cup；`main.tex`、`docs/innovation.md`、`docs/design.md`）。运行事实以本仓代码与测试为准。
 
 快速跑通：根目录 [README](../../README.md)。

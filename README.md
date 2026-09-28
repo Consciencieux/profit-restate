@@ -3,7 +3,7 @@
 科创企业政府补助与研发资本化的**利润还原**实现：主路径为须配置接口密钥的智能体附注抽取，经程序核对与固定步骤调整后导出一页完整结果说明。
 
 - 方案书：[Gitee](https://gitee.com/Hackintosh_HD/gonghang-cup) · [GitHub](https://github.com/Consciencieux/gonghang-cup)
-- 演示样本：复星医药（600196）与极米科技（688696）2025 年报（已跑通，摘要见方案书 4.2；金标准用例仍待补）
+- 演示样本与金标准进度 → [docs/product/overview.md](docs/product/overview.md)（摘要见方案书 4.2）
 
 **产品说明（仓库简介、结果说明怎么用）→ [docs/product/](docs/product/README.md)**（建议先读 [overview.md](docs/product/overview.md)）
 
@@ -14,8 +14,8 @@
 ```bash
 uv sync --python 3.12 --extra dev
 cp .env.example .env          # 必须；填写 OPENAI_API_KEY 后才能运行智能体抽取
-# 选定样本后：uv run profit-restate run <CODE> <YEAR>
-uv run pytest -q              # 当前无金标准用例测试
+# 例如：uv run profit-restate run 600196 2025
+uv run pytest -q              # 单元测试；金标准进度见 overview / roadmap
 ```
 
 运行前必须在 `.env` 中填写 `OPENAI_API_KEY`；如使用 OpenAI 兼容接口，还需配置对应的 `OPENAI_BASE_URL`。未配置或认证失败（如 401）时会提示填密钥并结束。
@@ -23,9 +23,11 @@ uv run pytest -q              # 当前无金标准用例测试
 本地网页演示（可选依赖；与命令行调用同一条主路径）：
 
 ```bash
-uv sync --extra web
+uv sync --python 3.12 --extra web
 uv run profit-restate-web
 ```
+
+说明：`uv sync --extra web` 只保留网页依赖，会卸掉仅在 `--extra dev` 下的 pytest；两者都要时用 `uv sync --python 3.12 --extra dev --extra web`。`start-web.sh` / `start-web.bat` 同样只同步 `--extra web`。
 
 也可以使用仓库根目录的跨平台启动脚本：
 - macOS / Linux：在仓库根目录终端运行 `./start-web.sh`。

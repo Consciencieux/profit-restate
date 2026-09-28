@@ -33,6 +33,6 @@ docs/
 ## 写作约定
 
 - 正文中文；**路径、包名、命令、代码标识符用英文**。
-- 说法冲突时：方案书 `innovation.md` / `main.tex` > 本仓 `docs/product` > README 摘要句。
-- 实现冲突：`docs/engineering` 与代码不一致时，以代码 + 测试为准，并立刻改文档。
+- 设计口径／公式主张冲突：方案书 `innovation.md` / `main.tex` > 本仓 `docs/product` > README 摘要句。
+- 运行事实冲突：以本仓代码 + 测试为准；`docs/engineering` 不一致时立刻改文档。
 - 不要把金标准答案写进 Agent 提示词；金标准只在 `tests/` 与方案书案例节。

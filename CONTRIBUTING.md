@@ -15,7 +15,7 @@ uv sync --python 3.12 --extra dev
 
 ```bash
 uv run pytest -q
-# 选定样本并补金标准后，再加对应 tests/ 文件作为门禁
+# 金标准门禁：见 docs/engineering/roadmap.md；补核定答案后再加对应 tests/
 ```
 
 - 默认分支 `main`；提交说明写清「为什么」
@@ -29,9 +29,9 @@ uv run pytest -q
 | 测试 | `tests/` |
 | 工程说明 | `docs/engineering/` |
 | 产品 / 结果说明 | `docs/product/` |
-| 方案主张与公式叙事 | 方案书仓 `gonghang-cup`（本仓只跟实现） |
+| 方案主张与公式叙事 | 方案书仓 `gonghang-cup`（设计口径） |
 
-公式或字段口径：先改方案书，再改本仓代码与 `docs/`，并记入 `CHANGELOG.md`。
+方案书管设计口径与公式主张；本仓代码与测试管运行事实。改公式主张时先改方案书，再改本仓实现与 `docs/`，并记入 `CHANGELOG.md`。若文档与代码冲突，以代码与测试为准并立刻改文档。
 
 ## 行为边界
 
