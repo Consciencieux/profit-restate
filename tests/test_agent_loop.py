@@ -351,3 +351,26 @@ def test_submit_without_citations_falls_back_to_tool_pages(api_env: None) -> Non
             max_steps=4,
         )
     assert out["citations"] == ["第 232 页 非经常性损益明细表"]
+
+
+def test_reconcile_rejects_liability_total_as_deferred_balance():
+    submitted = {
+        "S_nr_yuan": 1.0,
+        "S_nr_page": 10,
+        "C_yuan": 0.0,
+        "C_page": 20,
+        "deferred_balance_yuan": 965_147_172.07,
+        "deferred_balance_page": 239,
+    }
+    log = [
+        {
+            "name": "find_deferred_grant_balance",
+            "result": {
+                "ok": True,
+                "page": 239,
+                "deferred_balance_yuan": 760_050_625.49,
+            },
+        }
+    ]
+    hits = reconcile_submit(submitted, log)
+    assert any("递延收益余额" in x for x in hits)

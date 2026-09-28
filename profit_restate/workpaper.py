@@ -149,13 +149,21 @@ def indicator_meanings(r: dict[str, Any], totals: dict[str, Any] | None = None) 
     if d_def is None:
         d_def_text = "未抽出当年递延转入，无法对照。"
     else:
-        d_def_text = f"当年递延转入约占利润 {_pct(float(d_def))}"
+        d_def_text = "当年递延摊入对利润有一定支撑" if float(d_def) >= 0.15 else (
+            "当年递延摊入对利润有影响" if float(d_def) >= 0.05 else "当年递延摊入占利润不高"
+        )
 
     p_star_pl = r.get("P_star_pl")
     if p_star_pl is None:
         p_pl_text = "未抽出计入损益补助合计，无法对照。"
     else:
-        p_pl_text = "压力测试口径：按计入损益补助全额扣减，不改变核心还原"
+        pspl = float(p_star_pl)
+        if pspl > 0:
+            p_pl_text = "对照后仍为盈利；压力测试口径，不改变核心还原"
+        elif abs(pspl) < 1:
+            p_pl_text = "对照后接近盈亏平衡；压力测试口径，不改变核心还原"
+        else:
+            p_pl_text = "对照后转为亏损；压力测试口径，不改变核心还原"
 
     return {
         "P_star": p_star_text,
@@ -291,6 +299,13 @@ def _to_markdown(p: dict[str, Any]) -> str:
     else:
         bal_page_s = f"（{_page_str(bal_page)}）" if bal_page not in {None, "", "—"} else ""
         beicha.append(f"- 递延收益—政府补助期末余额：{_w(bal)} 万元{bal_page_s}")
+    unearned = f.get("unearned_grant_yuan")
+    if unearned is not None:
+        u_page = f.get("unearned_grant_page")
+        u_page_s = f"（{_page_str(u_page)}）" if u_page not in {None, "", "—"} else ""
+        beicha.append(
+            f"- 尚未满足政府补助条件的款项：{_w(unearned)} 万元{u_page_s}；不并入递延余额、不计入还原"
+        )
     vat = f.get("vat_refund_yuan")
     if vat is not None:
         vat_page = f.get("vat_refund_page")

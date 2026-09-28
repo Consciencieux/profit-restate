@@ -244,6 +244,24 @@ def test_workpaper_contains_contrast_block():
     assert meaning["D_pl"].startswith("高")
     assert "对计入损益补助较为敏感" in meaning["D_pl"]
     assert "并非撑起" not in meaning["D_pl"]
+    meaning_pl = indicator_meanings(
+        {
+            "P_star": 110_297_520.01,
+            "P": 133_170_331.94,
+            "D_S": 0.17,
+            "D_S_R": 0.007,
+            "kappa": 0.0,
+            "rho_star": 0.11,
+            "D_pl": 0.687,
+            "D_def": 0.219,
+            "P_star_pl": 41_668_875.16,
+            "D_S_distorted": False,
+        },
+        {"P": 133_170_331.94},
+    )
+    assert "对照后仍为盈利" in meaning_pl["P_star_pl"]
+    assert "21.9%" not in meaning_pl["D_def"]
+    assert "有一定支撑" in meaning_pl["D_def"]
 
 
 def test_beicha_deferred_balance_when_extracted():
@@ -252,6 +270,18 @@ def test_beicha_deferred_balance_when_extracted():
     payload["footnote"]["deferred_balance_page"] = 238
     md = _to_markdown(payload)
     assert "递延收益—政府补助期末余额：76,000.0 万元（第 238 页）" in md
+
+
+def test_beicha_unearned_grant_listed_separately():
+    payload = _anluo_payload()
+    payload["footnote"]["deferred_balance_yuan"] = 760_050_625.49
+    payload["footnote"]["deferred_balance_page"] = 238
+    payload["footnote"]["unearned_grant_yuan"] = 205_096_546.58
+    payload["footnote"]["unearned_grant_page"] = 239
+    md = _to_markdown(payload)
+    assert "递延收益—政府补助期末余额：76,005.1 万元（第 238 页）" in md
+    assert "尚未满足政府补助条件的款项：20,509.7 万元（第 239 页）" in md
+    assert "不并入递延余额" in md
 
 
 def test_fallback_jimi_layer2_not_only_zhongdeng():

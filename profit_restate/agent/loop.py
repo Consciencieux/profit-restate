@@ -116,6 +116,25 @@ TOOL_SPECS = [
     {
         "type": "function",
         "function": {
+            "name": "find_deferred_grant_balance",
+            "description": (
+                "Extract deferred-income government-grant ending balance. "
+                "Do not use the liability-item table total (includes other payables)."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "hint_pages": {
+                        "type": "array",
+                        "items": {"type": "integer"},
+                    }
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "submit_footnote_fields",
             "description": "Submit footnote-layer fields. Do NOT include P/R/E.",
             "parameters": {
@@ -137,6 +156,8 @@ TOOL_SPECS = [
                     "deferred_balance_page": {"type": ["integer", "null"]},
                     "vat_refund_yuan": {"type": ["number", "null"]},
                     "vat_refund_page": {"type": ["integer", "null"]},
+                    "unearned_grant_yuan": {"type": ["number", "null"]},
+                    "unearned_grant_page": {"type": ["integer", "null"]},
                     "A_to_intangible_yuan": {"type": ["number", "null"]},
                     "A_to_pnl_yuan": {"type": ["number", "null"]},
                     "A_rollforward_empty": {"type": "boolean"},
@@ -175,14 +196,15 @@ SYSTEM = """你是科创年报附注抽取编排器。硬规则：
 4. 计入损益补助合计与非经常补助 S_nr 是两套口径：并列提交，禁止改数凑平。
 5. 没有逐项目清单时：若附注已拆「与资产相关 / 与收益相关」两行，把这两行写入 grant_projects；否则交空数组，notes 写明「附注未单列」。
 6. 完成后必须调用 submit_footnote_fields。
-7. 优先 locate_pages 定位，再用 find_rd_capitalization / find_non_recurring_grant / find_pl_grant_total 抽取；避免对募集资金等无关章节盲目 read_page。
+7. 优先 locate_pages 定位，再用 find_rd_capitalization / find_non_recurring_grant / find_pl_grant_total / find_deferred_grant_balance 抽取；避免对募集资金等无关章节盲目 read_page。
 8. 一旦必填项 S_nr、C 及其页码已齐，立即调用 submit_footnote_fields；可选字段可为 null 或空，勿继续翻页。
 9. policy_text 只摘研发资本化 / 开发阶段资本化条件，禁止把「政府补助」会计政策写入该栏；有摘录时同时填 policy_page。
-12. 问询只填年报中与补助或研发资本化有关的问询及回复；没有则 inquiry_text 留空，有则同时填 inquiry_page。
 10. 递延转入优先填「与资产相关的政府补助确认的其他收益」到 asset_related_other_income_yuan；负债项目「本期转入其他收益合计」放到 deferred_transfer_yuan，二者不要混成一个数。
-13. 递延收益附注中「政府补助」期末余额填 deferred_balance_yuan，并带页码 deferred_balance_page；抽不到可空，禁止臆造。余额只备查，不改变还原利润。
-14. 附注若单列增值税返还／即征即退，填 vat_refund_yuan 与页码；未单列则空。不计入还原。
 11. 开发支出表「本期减少：确认为无形资产 / 转入当期损益」为空或 0，则 A_yuan=0，并设 A_rollforward_empty=true、A_to_intangible_yuan=0、A_to_pnl_yuan=0，页码用该表页。不要把「研发投入合计」或费用化里的折旧摊销当作资本化摊销。
+12. 问询只填年报中与补助或研发资本化有关的问询及回复；没有则 inquiry_text 留空，有则同时填 inquiry_page。
+13. deferred_balance_yuan 只填「递延收益」科目下政府补助的期末余额（可用 find_deferred_grant_balance）。禁止把「涉及政府补助的负债项目」表的合计行当作余额；该合计常含其他应付款／尚未满足条件款项。抽不到可空，禁止臆造。余额只备查，不改变还原利润。
+14. 「尚未满足政府补助条件的款项」如附注单列，填 unearned_grant_yuan 与页码，不得并入 deferred_balance_yuan。
+15. 附注若单列增值税返还／即征即退，填 vat_refund_yuan 与页码；未单列则空。不计入还原。
 """
 
 # read_page 写入对话时的正文截断长度（避免上下文被长页淹没）
@@ -207,6 +229,8 @@ def _dispatch(pages: list[dict], name: str, args: dict) -> Any:
         return table.find_non_recurring_grant(pages, args.get("hint_pages"))
     if name == "find_pl_grant_total":
         return table.find_pl_grant_total(pages, args.get("hint_pages"))
+    if name == "find_deferred_grant_balance":
+        return table.find_deferred_grant_balance(pages, args.get("hint_pages"))
     if name == "submit_footnote_fields":
         return {"ok": True, "submitted": args}
     return {"ok": False, "error": f"【程序】未知工具 {name}"}
@@ -269,6 +293,7 @@ def reconcile_submit(submitted: dict, tool_log: list[dict[str, Any]]) -> list[st
             "find_non_recurring_grant",
             "find_rd_capitalization",
             "find_pl_grant_total",
+            "find_deferred_grant_balance",
             "extract_amount_near",
         }:
             last[str(name)] = result
@@ -311,12 +336,25 @@ def reconcile_submit(submitted: dict, tool_log: list[dict[str, Any]]) -> list[st
         if any_total and not matched:
             mismatches.append("提交的计入损益补助合计与 find_pl_grant_total 结果不一致")
 
+    found_bal = last.get("find_deferred_grant_balance")
+    submitted_bal = submitted.get("deferred_balance_yuan")
+    if (
+        found_bal
+        and submitted_bal is not None
+        and found_bal.get("deferred_balance_yuan") is not None
+        and _off(submitted_bal, found_bal.get("deferred_balance_yuan"))
+    ):
+        mismatches.append(
+            "提交的递延收益余额与 find_deferred_grant_balance 结果不一致（不得用负债项目合计）"
+        )
+
     if pages:
         for key, label in (
             ("S_nr_page", "非经常补助页码"),
             ("C_page", "本期资本化页码"),
             ("A_page", "摊销页码"),
             ("pl_grant_page", "计入损益补助页码"),
+            ("deferred_balance_page", "递延收益余额页码"),
         ):
             raw = submitted.get(key)
             if raw is None:

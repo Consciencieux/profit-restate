@@ -281,3 +281,114 @@ def find_pl_grant_total(pages: list[dict], hint_pages: list[int] | None = None) 
         if hit is not None:
             return hit
     return {"ok": False, "error": "P&L government grant note total not found"}
+
+
+# 递延收益—政府补助期末余额。禁止把「涉及政府补助的负债项目」合计
+# （含其他应付款 / 尚未满足条件款项）当成余额。
+_DEFERRED_NOTE_HEAD_RE = re.compile(r"(?:^|\n)\s*(?:\d+[、.．]\s*)?递延\s*收益\s*(?:\n|$)")
+_LIABILITY_GRANT_HEAD_RE = re.compile(r"涉及政府补助的负债项目")
+_GOV_GRANT_ROW_RE = re.compile(r"政府\s*补助")
+_DEFERRED_ROW_RE = re.compile(r"递延\s*收益")
+_WIDE_TOTAL_STOP_RE = re.compile(
+    r"其他应付款|尚未满足政府补助条件|合计|与资产相关|与收益相关"
+)
+
+
+def _nums_in(text: str, *, min_abs: float = 1000.0) -> list[float]:
+    out: list[float] = []
+    for n in _NUM.findall(text):
+        try:
+            v = float(n.replace(",", ""))
+        except ValueError:
+            continue
+        if abs(v) >= min_abs:
+            out.append(v)
+    return out
+
+
+def _last_amount(window: str) -> float | None:
+    nums = _nums_in(window)
+    return nums[-1] if nums else None
+
+
+def _deferred_from_note_section(page: int, text: str) -> dict[str, Any] | None:
+    """「递延收益」科目附注：政府补助行取年末列（窗口内最后一个大额）。"""
+    if _LIABILITY_GRANT_HEAD_RE.search(text):
+        return None
+    head = _DEFERRED_NOTE_HEAD_RE.search(text)
+    if head is None:
+        return None
+    section = text[head.end() :]
+    row = _GOV_GRANT_ROW_RE.search(section)
+    if row is None:
+        return None
+    window = section[row.end() : row.end() + 280]
+    stop = re.search(r"(?:^|\n)\s*(?:\d+[、.．]|其他说明)", window)
+    if stop:
+        window = window[: stop.start()]
+    ending = _last_amount(window)
+    if ending is None:
+        return None
+    return {
+        "ok": True,
+        "page": page,
+        "deferred_balance_yuan": ending,
+        "measure": "deferred_income_grant",
+        "note": "递延收益附注政府补助期末余额，不含负债项目合计",
+    }
+
+
+def _deferred_from_liability_rows(page: int, text: str) -> dict[str, Any] | None:
+    """负债项目表：只加总「递延收益」各行期末数，排除合计与其他应付款。"""
+    if _LIABILITY_GRANT_HEAD_RE.search(text) is None:
+        return None
+    start = _LIABILITY_GRANT_HEAD_RE.search(text)
+    assert start is not None
+    section = text[start.end() :]
+    stop = re.search(r"(?:^|\n)\s*(?:\d+[、.．]\s*)?(?:计入当期损益的政府补助|其他说明)", section)
+    if stop:
+        section = section[: stop.start()]
+    endings: list[float] = []
+    for m in _DEFERRED_ROW_RE.finditer(section):
+        # 标题行「涉及…负债项目」之后的「递延收益」才是行名
+        window = section[m.end() : m.end() + 220]
+        cut = _WIDE_TOTAL_STOP_RE.search(window)
+        if cut:
+            window = window[: cut.start()]
+        ending = _last_amount(window)
+        if ending is not None:
+            endings.append(ending)
+    if not endings:
+        return None
+    return {
+        "ok": True,
+        "page": page,
+        "deferred_balance_yuan": round(sum(endings), 2),
+        "measure": "deferred_income_rows",
+        "row_endings_yuan": endings,
+        "note": "负债项目表递延收益行期末加总，不含合计/其他应付款",
+    }
+
+
+def find_deferred_grant_balance(
+    pages: list[dict], hint_pages: list[int] | None = None
+) -> dict[str, Any]:
+    """递延收益—政府补助期末余额。合计行与未达标其他应付款不得计入。"""
+    by_page = {p["page"]: p["text"] for p in pages}
+    order = list(by_page)
+    if hint_pages:
+        hinted = [p for p in hint_pages if p in by_page]
+        order = hinted + [p for p in order if p not in hinted]
+    note_hit: dict[str, Any] | None = None
+    row_hit: dict[str, Any] | None = None
+    for page in order:
+        text = by_page[page]
+        if note_hit is None:
+            note_hit = _deferred_from_note_section(page, text)
+        if row_hit is None:
+            row_hit = _deferred_from_liability_rows(page, text)
+    if note_hit is not None:
+        return note_hit
+    if row_hit is not None:
+        return row_hit
+    return {"ok": False, "error": "deferred income government-grant ending balance not found"}

@@ -5,6 +5,7 @@ from __future__ import annotations
 from profit_restate.sources.totals import _line_amount, _parse_income_statement
 from profit_restate.tools.table import (
     extract_amount_near,
+    find_deferred_grant_balance,
     find_pl_grant_total,
     find_rd_capitalization,
 )
@@ -185,3 +186,49 @@ def test_find_pl_stop_between_rows_rejected():
         ),
     }]
     assert find_pl_grant_total(pages)["ok"] is False
+
+
+def test_find_deferred_balance_from_note_not_liability_total():
+    pages = [
+        {
+            "page": 238,
+            "text": (
+                "32、递延收益\n"
+                "项目 本年年初余额 本年增加 本年减少 本年年末余额\n"
+                "政府补助 787,976,277.81 5,995,000.00 33,920,652.32 760,050,625.49\n"
+            ),
+        },
+        {
+            "page": 239,
+            "text": (
+                "2、涉及政府补助的负债项目\n"
+                "递延收益\n777,488,277.81\n29,136,652.32\n748,351,625.49\n与资产相关\n"
+                "递延收益\n10,488,000.00\n5,995,000.00\n4,784,000.00\n11,699,000.00\n与收益相关\n"
+                "其他应付款\n尚未满足政府补助条件的款项\n205,096,546.58\n"
+                "合计\n860,110,237.28\n33,920,652.32\n965,147,172.07\n"
+            ),
+        },
+    ]
+    hit = find_deferred_grant_balance(pages)
+    assert hit["ok"] is True
+    assert hit["page"] == 238
+    assert abs(hit["deferred_balance_yuan"] - 760_050_625.49) < 0.01
+    assert hit["measure"] == "deferred_income_grant"
+
+
+def test_find_deferred_balance_sums_deferred_rows_skips_total():
+    pages = [{
+        "page": 239,
+        "text": (
+            "2、涉及政府补助的负债项目\n"
+            "递延收益\n777,488,277.81\n29,136,652.32\n748,351,625.49\n与资产相关\n"
+            "递延收益\n10,488,000.00\n5,995,000.00\n4,784,000.00\n11,699,000.00\n与收益相关\n"
+            "其他应付款\n尚未满足政府补助条件的款项\n205,096,546.58\n"
+            "合计\n860,110,237.28\n33,920,652.32\n965,147,172.07\n"
+        ),
+    }]
+    hit = find_deferred_grant_balance(pages)
+    assert hit["ok"] is True
+    assert abs(hit["deferred_balance_yuan"] - 760_050_625.49) < 0.01
+    assert abs(hit["deferred_balance_yuan"] - 965_147_172.07) > 1.0
+    assert hit["measure"] == "deferred_income_rows"
