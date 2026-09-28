@@ -57,10 +57,9 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "无资本化" in md
     assert "很高。高强度研发与当期亏损同时存在" in md
     assert "### 综合判断" not in md
-    assert "综合判断：" in md
+    assert "综合判断：" not in md
     assert md.index("## 调整项") < md.index("## 项目级补助") < md.index("## 调整后")
-    assert md.index("## 调整后") < md.index("综合判断：") < md.index("## 待人工核验")
-    assert md.index("## 待人工核验") < md.index("## 资本化依据")
+    assert md.index("## 调整后") < md.index("## 待人工核验") < md.index("## 资本化依据")
     assert md.index("## 资本化依据") < md.index("## 年报中的问询回复") < md.index("## 事实出处")
     assert md.index("## 事实出处") < md.index("## 盈利质量审查")
     assert "## 资本化依据" in md
@@ -148,14 +147,17 @@ def test_fallback_synthesis_uses_table_bands():
     assert "核心结论" in table
     assert "仍为亏损" in table
     assert "缩小了亏损" in table
-    assert "本期研发支出均费用化" in table
+    assert "本期研发支出均费用化" not in table
+    assert "本期未发生研发支出资本化" in table
+    assert "未发现资本化" not in table
     assert "自身经营" not in table
     assert "试算" in table
     text = fallback_synthesis(facts)
     assert "安路科技（688107）2023年报" in text
     assert "两项调整后仍为亏损" in text
     assert "调整后利润" in text
-    assert "本期研发支出均费用化" in text
+    assert "本期研发支出均费用化" not in text
+    assert "本期未发生研发支出资本化" in text
     assert "研发投入强度" in text
     assert "不得写成已核对通过" in text
     assert "自身经营" not in text
@@ -208,7 +210,7 @@ def _jimi_like_facts() -> dict:
         footnote={
             "pl_grant_total_yuan": 91_501_456.78,
             "S_nr_yuan": 22_872_811.93,
-            "deferred_balance_yuan": None,
+            "deferred_balance_yuan": 760_050_625.49,
         },
     )
 
@@ -224,7 +226,7 @@ def test_workpaper_contains_contrast_block():
         }
     )
     md = _to_markdown(payload)
-    assert "### 政府补助敏感性对照（不改变核心还原）" in md
+    assert "### 补充分析：政府补助敏感性对照（不改变核心还原）" in md
     assert "计入损益补助 / 利润" in md
     assert "对照利润（全额扣除计入损益补助）" in md
     assert "递延收益—政府补助期末余额：未抽出，不推断" in md
@@ -261,7 +263,8 @@ def test_workpaper_contains_contrast_block():
     )
     assert "对照后仍为盈利" in meaning_pl["P_star_pl"]
     assert "21.9%" not in meaning_pl["D_def"]
-    assert "有一定支撑" in meaning_pl["D_def"]
+    assert "不在核心还原扣除项" in meaning_pl["D_def"]
+    assert "有一定支撑" not in meaning_pl["D_def"]
 
 
 def test_beicha_deferred_balance_when_extracted():
@@ -300,6 +303,10 @@ def test_fallback_jimi_layer2_not_only_zhongdeng():
     assert "还原仍只扣非经常" in table
     assert "自身经营" not in table
     assert "利润表政府补助" not in table
+    assert "未发现资本化" not in table
+    assert "本期未发生研发支出资本化" in table
+    assert "76,005.1" in table
+    assert "不据此推断未来利润" in table
     # must not cover layer-2 with only 并非撑起
     assert not (table.count("并非撑起") >= 1 and "还原仍只扣非经常" not in table)
     quality = fallback_synthesis(facts)
@@ -308,6 +315,8 @@ def test_fallback_jimi_layer2_not_only_zhongdeng():
     assert "还原仍只扣非经常" in quality
     assert "11,029.8" in quality
     assert "自身经营" not in quality
+    assert "不据此推断未来利润" in quality
+    assert "76,005.1" in quality
 
 
 def test_project_rounding_note_added_when_display_sum_differs():
@@ -328,4 +337,35 @@ def test_page_references_normalized_in_citations():
     md = _to_markdown(payload)
     assert "- 第 11 页 研发投入情况表" in md
     assert "- 见 第 241 页 附注" in md
-    assert "- 第 230 页 政策" in md
+    assert "第 230 页 计入当期损益的政府补助合计" in md
+    assert "- 第 230 页 政策" not in md
+
+
+def test_evidence_lines_include_source_amounts():
+    payload = _anluo_payload()
+    payload["footnote"].update(
+        {
+            "pl_grant_total_yuan": 91_501_456.78,
+            "pl_grant_page": 241,
+            "grant_projects": [
+                {"name": "与资产相关", "amount_yuan": 29_136_652.32, "page": 241},
+                {"name": "与收益相关", "amount_yuan": 62_364_804.46, "page": 241},
+            ],
+            "asset_related_other_income_yuan": 29_136_652.32,
+            "asset_related_other_income_page": 239,
+            "deferred_balance_yuan": 760_050_625.49,
+            "deferred_balance_page": 239,
+            "unearned_grant_yuan": 205_096_546.58,
+            "unearned_grant_page": 203,
+        }
+    )
+    payload["citations"] = ["第 241 页 计入当期损益的政府补助"]
+    md = _to_markdown(payload)
+    assert "第 11 页 非经常性损益：计入当期损益的政府补助（非经常口径）1,725.0 万元" not in md
+    assert "第 232 页 非经常性损益：计入当期损益的政府补助（非经常口径）1,725.0 万元" in md
+    assert "与资产相关 2,913.7 万元" in md
+    assert "与收益相关 6,236.5 万元" in md
+    assert "合计 9,150.1 万元" in md
+    assert "递延收益—政府补助期末余额 76,005.1 万元" in md
+    assert "尚未满足政府补助条件的款项 20,509.7 万元" in md
+    assert md.count("第 241 页") >= 1

@@ -27,11 +27,12 @@ PROMPT_TABLE = (
     "你写一段综合判断，260字以内，书面语，分两段，不得混成一句糊弄。"
     "第一段以「核心结论：」开头，只按还原路径说清——"
     "调整后利润X万元、是盈利还是亏损，非经常补助与本期资本化是否改变盈亏方向，"
-    "研发费用是当期消化还是资本化后移；零资本化时写「本期研发支出均费用化，未发现资本化导致的费用确认后移」；"
+    "研发费用是当期消化还是资本化后移；零资本化时写「本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移」；"
     "禁止用「自身经营」一类超出数据范围的表述。"
     "第二段以「关注事项：」开头，若计入当期损益的政府补助与非经常补助差一大截，必须写出"
     "计入当期损益的政府补助合计X万元、占利润Y%，"
     "即使扣除全部计入损益补助，对照利润为Z万元，说明利润对政府补助是否敏感；"
+    "若有递延收益—政府补助期末余额，可补一句存量提示：余额为X万元，不计入核心还原，不据此推断未来利润；"
     "并写明该对照不改变核心还原，还原仍只扣非经常。"
     "禁止用「利润表政府补助合计」这一说法。"
     "禁止只用「并非撑起账面盈利」一类句子带过关注事项。"
@@ -184,11 +185,18 @@ def _layer2_pl_sentence(facts: dict[str, Any]) -> str:
         conclusion = f"对照利润转为亏损（{p_pl}万元）"
     else:
         conclusion = f"对照利润仍为正（{p_pl}万元）"
-    return (
+    text = (
         f"关注事项：计入当期损益的政府补助合计{pl}万元，占利润{share}；"
         f"即使扣除全部计入损益补助，{conclusion}。"
         "该对照为压力测试口径，不改变核心还原，还原仍只扣非经常补助。"
     )
+    bal = facts.get("递延余额_万元")
+    if bal not in {None, "—"}:
+        text += (
+            f"期末递延收益—政府补助余额{bal}万元，属存量，不计入核心还原，"
+            "不据此推断未来利润。"
+        )
+    return text
 
 
 def fallback_table_synthesis(facts: dict[str, Any]) -> str:
@@ -215,7 +223,7 @@ def fallback_table_synthesis(facts: dict[str, Any]) -> str:
             else:
                 text += "补助有贡献，但不是唯一支撑。"
     if c is None or abs(c) < 0.05:
-        text += "本期研发支出均费用化，未发现资本化导致的费用确认后移。"
+        text += "本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移。"
     else:
         text += f"本期资本化{facts.get('本期资本化_万元')}万元，部分研发费用后移。"
     if facts.get("研发占收入") not in {None, "—"}:
@@ -267,7 +275,7 @@ def fallback_synthesis(facts: dict[str, Any]) -> str:
         # small gap: still note口径并列 without the mandatory layer-2 numbers
         text += "计入当期损益的政府补助合计与非经常口径不一致，扣除仍按非经常补助，不作改数凑平。"
     if c is None or abs(c) < 0.05:
-        text += "本期研发支出均费用化，未发现资本化导致的费用确认后移。"
+        text += "本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移。"
     else:
         text += (
             f"本期资本化{facts['本期资本化_万元']}万元，"
@@ -339,6 +347,10 @@ def _complete(
             return fallback(facts)
         if any(tok in text for tok in _FORBIDDEN_PHRASES):
             return fallback(facts)
+        text = text.replace(
+            "未发现资本化导致的费用确认后移",
+            "本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移",
+        )
         text = _strip_unfounded_trial(text, facts)
         # Layer-2 gate: if gap is large, model must not cover with「并非撑起」alone.
         if facts.get("两套补助是否差一大截"):

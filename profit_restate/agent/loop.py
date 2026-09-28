@@ -418,6 +418,7 @@ _CITATION_LABELS = {
     "find_non_recurring_grant": "非经常性损益明细表",
     "find_rd_capitalization": "研发支出/开发支出表",
     "find_pl_grant_total": "政府补助附注-计入当期损益的政府补助",
+    "find_deferred_grant_balance": "递延收益-政府补助期末余额",
 }
 
 
@@ -465,7 +466,8 @@ def run_agent_loop(
                 f"公司 {code} {year} 年报已分页。合计预填（只读）：\n"
                 f"{json.dumps(totals_prefill, ensure_ascii=False)}\n"
                 "请优先 locate_pages，再调用 find_rd_capitalization / "
-                "find_non_recurring_grant / find_pl_grant_total 抽取；"
+                "find_non_recurring_grant / find_pl_grant_total / "
+                "find_deferred_grant_balance 抽取；"
                 "必填 S_nr、C 及页码齐备后立即 submit_footnote_fields，"
                 "submit 时填写 citations（每条「第X页 出处名」），"
                 "可选字段可空。勿对募集资金等无关章节盲目 read_page。"
