@@ -51,7 +51,7 @@ def _anluo_payload() -> dict:
 def test_adjusted_table_uses_short_band_meanings():
     md = _to_markdown(_anluo_payload())
     assert "含义" in md
-    assert "当期自身经营未实现盈利" in md
+    assert "剔除后仍为亏损" in md
     assert "不能判断对补助依赖高低" in md
     assert "不高。非经常补助不是收入的主要来源" in md
     assert "无资本化" in md
@@ -64,7 +64,7 @@ def test_adjusted_table_uses_short_band_meanings():
     assert md.index("## 资本化依据") < md.index("## 年报中的问询回复") < md.index("## 事实出处")
     assert md.index("## 事实出处") < md.index("## 盈利质量审查")
     assert "## 资本化依据" in md
-    assert "摘自年报第135页" in md
+    assert "摘自年报第 135 页" in md
     assert "开发阶段满足资本化条件" in md
     assert "未摘到与补助或资本化有关的问询回复" not in md
     assert "## 年报中的问询回复" in md
@@ -83,10 +83,18 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "## 指标说明" not in md
     assert "## 事实出处" in md
     assert "另列" not in md
-    assert "备查：" in md
+    assert "### 备查信息" in md
     assert "备查、不计入还原" not in md
-    assert "计入损益补助合计：1,872.2 万元（第230页）；不计入还原" in md
-    assert "非经常补助：1,725.0 万元（第232页）；还原用此口径" in md
+    assert "计入损益补助合计：1,872.2 万元（第 230 页）；不计入还原" in md
+    assert "非经常补助：1,725.0 万元（第 232 页）；还原用此口径" in md
+    assert "| 非经常补助 $S_{\\mathrm{nr}}$ | 1,725.0 | 第 232 页 |" in md
+    # 调整后主表用中文业务名；展示层不再出现 D_S / kappa / P* 符号
+    assert "调整后利润" in md
+    assert "非经常补助 / 利润" in md
+    assert "本期资本化研发 / 研发投入" in md
+    assert "$D_S$" not in md
+    assert "\\kappa" not in md
+    assert "P^{\\ast}" not in md
 
 
 def test_beicha_marks_deferred_measure_used():
@@ -101,7 +109,7 @@ def test_beicha_marks_deferred_measure_used():
     )
     md = _to_markdown(payload)
     assert (
-        "递延转入：603.9 万元（207；与资产相关计入其他收益；负债项目转入口径仅见事实出处）"
+        "递延转入：603.9 万元（第 207 页；与资产相关计入其他收益；负债项目转入口径仅见事实出处）"
         in md
     )
 
@@ -112,7 +120,7 @@ def test_beicha_deferred_falls_back_to_liability_line():
         {"deferred_transfer_yuan": 16_899_580.06, "deferred_page": 207}
     )
     md = _to_markdown(payload)
-    assert "递延转入：1,690.0 万元（207）" in md
+    assert "递延转入：1,690.0 万元（第 207 页）" in md
 
 
 def test_fallback_synthesis_uses_table_bands():
@@ -137,17 +145,20 @@ def test_fallback_synthesis_uses_table_bands():
         footnote={"pl_grant_total_yuan": 18_722_364.26},
     )
     table = fallback_table_synthesis(facts)
-    assert "自身经营未实现盈利" in table
+    assert "核心结论" in table
+    assert "仍为亏损" in table
     assert "缩小了亏损" in table
-    assert "当期消化" in table
+    assert "本期研发支出均费用化" in table
+    assert "自身经营" not in table
     assert "试算" in table
     text = fallback_synthesis(facts)
     assert "安路科技（688107）2023年报" in text
     assert "两项调整后仍为亏损" in text
-    assert "还原利润" in text
-    assert "未资本化" in text
+    assert "调整后利润" in text
+    assert "本期研发支出均费用化" in text
     assert "研发投入强度" in text
     assert "不得写成已核对通过" in text
+    assert "自身经营" not in text
     assert "自身没有赚到钱" not in text
     assert "投入尚未被收入覆盖" not in text
 
@@ -213,17 +224,25 @@ def test_workpaper_contains_contrast_block():
         }
     )
     md = _to_markdown(payload)
-    assert "### 补助依赖对照（不改变还原）" in md
-    assert "计入损益/利润" in md
-    assert "对照试算利润" in md
+    assert "### 政府补助敏感性对照（不改变核心还原）" in md
+    assert "计入损益补助 / 利润" in md
+    assert "对照利润（全额扣除计入损益补助）" in md
     assert "递延收益—政府补助期末余额：未抽出，不推断" in md
-    assert "备查：" in md
+    # 余额只在备查出现一次，不在对照区重复
+    assert md.count("递延收益—政府补助期末余额") == 1
+    # 非经常补助/利润只在核心还原表出现一次，对照表不重复
+    assert md.count("非经常补助 / 利润") == 1
+    # 展示层不出现对照区符号
+    assert "D_pl" not in md and "$D_{\\mathrm{pl}}$" not in md
+    assert "P^{\\ast}_{\\mathrm{pl}}" not in md
+    assert "备查：" not in md
     # D_pl meanings for high band
     meaning = indicator_meanings(
         {"P_star": 1.0, "P": 10.0, "D_S": 0.05, "D_S_R": 0.01, "kappa": 0.0, "rho_star": 0.1, "D_pl": 0.69, "D_S_distorted": False},
         {"P": 10.0},
     )
-    assert "计入损益补助占利润一半以上" in meaning["D_pl"]
+    assert meaning["D_pl"].startswith("高")
+    assert "对计入损益补助较为敏感" in meaning["D_pl"]
     assert "并非撑起" not in meaning["D_pl"]
 
 
@@ -232,7 +251,7 @@ def test_beicha_deferred_balance_when_extracted():
     payload["footnote"]["deferred_balance_yuan"] = 760_000_000.0
     payload["footnote"]["deferred_balance_page"] = 238
     md = _to_markdown(payload)
-    assert "递延收益—政府补助期末余额：76,000.0 万元（第238页）" in md
+    assert "递延收益—政府补助期末余额：76,000.0 万元（第 238 页）" in md
 
 
 def test_fallback_jimi_layer2_not_only_zhongdeng():
@@ -241,15 +260,42 @@ def test_fallback_jimi_layer2_not_only_zhongdeng():
     assert facts["计入损益占利润"].startswith("68.")
     assert "4,166.9" in facts["对照利润_万元"] or "4,167" in facts["对照利润_万元"]
     table = fallback_table_synthesis(facts)
-    assert "还原利润" in table
+    assert "核心结论" in table
     assert "11,029.8" in table
-    assert "利润表政府补助合计" in table
+    assert "计入当期损益的政府补助合计" in table
     assert "占利润" in table
-    assert "经常性或递延摊入未扣" in table
+    assert "关注事项" in table
+    assert "对照利润仍为正" in table
+    assert "不改变核心还原" in table
     assert "还原仍只扣非经常" in table
+    assert "自身经营" not in table
+    assert "利润表政府补助" not in table
     # must not cover layer-2 with only 并非撑起
     assert not (table.count("并非撑起") >= 1 and "还原仍只扣非经常" not in table)
     quality = fallback_synthesis(facts)
-    assert "利润表政府补助合计" in quality
+    assert "计入当期损益的政府补助合计" in quality
+    assert "不改变核心还原" in quality
     assert "还原仍只扣非经常" in quality
     assert "11,029.8" in quality
+    assert "自身经营" not in quality
+
+
+def test_project_rounding_note_added_when_display_sum_differs():
+    payload = _anluo_payload()
+    payload["footnote"]["pl_grant_total_yuan"] = 91_501_456.78
+    payload["footnote"]["grant_projects"] = [
+        {"name": "项目A", "amount_yuan": 29_136_652.32, "page": 11},
+        {"name": "项目B", "amount_yuan": 62_364_804.46, "page": 12},
+    ]
+    md = _to_markdown(payload)
+    assert "注：项目行展示值之和与合计存在 0.1 万元差异，系展示值四舍五入造成。" in md
+    assert "| 项目A | 2,913.7 | 第 11 页 |" in md
+
+
+def test_page_references_normalized_in_citations():
+    payload = _anluo_payload()
+    payload["citations"] = ["p.11 研发投入情况表", "见 p241 附注", "第230页 政策"]
+    md = _to_markdown(payload)
+    assert "- 第 11 页 研发投入情况表" in md
+    assert "- 见 第 241 页 附注" in md
+    assert "- 第 230 页 政策" in md

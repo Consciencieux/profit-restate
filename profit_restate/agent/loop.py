@@ -376,6 +376,30 @@ def _normalize_footnote(raw: dict) -> dict:
     return out
 
 
+_CITATION_LABELS = {
+    "find_non_recurring_grant": "非经常性损益明细表",
+    "find_rd_capitalization": "研发支出/开发支出表",
+    "find_pl_grant_total": "政府补助附注-计入当期损益的政府补助",
+}
+
+
+def _citations_from_tool_log(tool_log: list[dict[str, Any]]) -> list[str]:
+    """submit 未给事实出处时的兜底：页码只取本次 find_* 工具成功返回。"""
+    found: list[str] = []
+    seen: set[tuple[Any, str]] = set()
+    for entry in tool_log:
+        label = _CITATION_LABELS.get(entry.get("name") or "")
+        result = entry.get("result")
+        if not label or not isinstance(result, dict) or not result.get("ok"):
+            continue
+        page = result.get("page")
+        if page is None or (page, label) in seen:
+            continue
+        seen.add((page, label))
+        found.append(f"第 {page} 页 {label}")
+    return found
+
+
 def run_agent_loop(
     pages: list[dict],
     *,
@@ -405,6 +429,7 @@ def run_agent_loop(
                 "请优先 locate_pages，再调用 find_rd_capitalization / "
                 "find_non_recurring_grant / find_pl_grant_total 抽取；"
                 "必填 S_nr、C 及页码齐备后立即 submit_footnote_fields，"
+                "submit 时填写 citations（每条「第X页 出处名」），"
                 "可选字段可空。勿对募集资金等无关章节盲目 read_page。"
             ),
         },
@@ -483,6 +508,8 @@ def run_agent_loop(
             err += f"；末次摘要：{snippet}"
         raise RuntimeError(err)
     out = _normalize_footnote(submitted)
+    if not out.get("citations"):
+        out["citations"] = _citations_from_tool_log(tool_log)
     mismatches = reconcile_submit(submitted, tool_log)
     if mismatches:
         out["submit_mismatches"] = mismatches

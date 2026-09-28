@@ -1,7 +1,9 @@
 """Two agent paragraphs for the workpaper.
 
 综合判断（表下）
-    把还原利润、补助、资本化、研发强度合成当期状态。
+    分「核心结论」与「关注事项」：核心结论只合成调整后利润路径；
+    关注事项在计入损益补助与非经常差一大截时给出压力测试对照，
+    并写明该对照不改变核心还原，不得只用「并非撑起」带过。
 
 盈利质量审查（文末）
     只问非经常补助和研发资本化有没有撑起账面利润；
@@ -22,13 +24,19 @@ from profit_restate.paths import ROOT, wan_round, yuan_to_wan
 load_dotenv(ROOT / ".env")
 
 PROMPT_TABLE = (
-    "你写一段综合判断，200字以内，书面语，不分点。"
-    "分两层写，不得混成一句糊弄："
-    "（1）两项调整盈亏只谈还原利润路径：自身经营是否盈利、非经常补助与资本化是缩小亏损还是撑起账面盈利、研发费用是当期消化还是后移；"
-    "（2）若事实标明两套补助差一大截，必须另写：利润表政府补助合计X万、占利润Y%，经常性或递延摊入未扣；还原仍只扣非经常。"
-    "禁止只用「并非撑起账面盈利」一类句子带过第（2）层。"
+    "你写一段综合判断，260字以内，书面语，分两段，不得混成一句糊弄。"
+    "第一段以「核心结论：」开头，只按还原路径说清——"
+    "调整后利润X万元、是盈利还是亏损，非经常补助与本期资本化是否改变盈亏方向，"
+    "研发费用是当期消化还是资本化后移；零资本化时写「本期研发支出均费用化，未发现资本化导致的费用确认后移」；"
+    "禁止用「自身经营」一类超出数据范围的表述。"
+    "第二段以「关注事项：」开头，若计入当期损益的政府补助与非经常补助差一大截，必须写出"
+    "计入当期损益的政府补助合计X万元、占利润Y%，"
+    "即使扣除全部计入损益补助，对照利润为Z万元，说明利润对政府补助是否敏感；"
+    "并写明该对照不改变核心还原，还原仍只扣非经常。"
+    "禁止用「利润表政府补助合计」这一说法。"
+    "禁止只用「并非撑起账面盈利」一类句子带过关注事项。"
     "禁止按指标逐条复述表格，禁止重复粘贴「含义」列原句。"
-    "数字必须与用户给定值一致，不得改还原利润或其他比例。"
+    "数字必须与用户给定值一致，不得改调整后利润或其他比例。"
     "不得写信用评级或授信结论。"
     "若有待人工事项，文末一句标明以上为试算。"
 )
@@ -36,14 +44,29 @@ PROMPT_TABLE = (
 PROMPT_QUALITY = (
     "你写一段科创企业盈利质量审查结论，300到450字，书面语，两到三段，不要列点。"
     "分两层："
-    "（1）两项调整盈亏只按还原路径：扣除非经常补助，把本期资本化研发计回费用并处理摊销，看还原后利润是否还在，并说明还原后的研发投入强度；"
-    "（2）若两套补助差一大截，必须写清利润表政府补助合计X万、占利润Y%，经常性或递延摊入未扣，还原仍只扣非经常；"
+    "（1）核心结论：只按还原路径——扣除非经常补助，把本期资本化研发计回费用并处理摊销，"
+    "看调整后利润是否还在，并说明还原后的研发投入强度；"
+    "（2）关注事项：若两套补助差一大截，必须写清计入当期损益的政府补助合计X万、占利润Y%，"
+    "即使扣除全部计入损益补助，对照利润为Z万元，该对照不改变核心还原，还原仍只扣非经常；"
+    "禁止用「自身经营」一类超出数据范围的表述；"
+    "禁止用「利润表政府补助合计」这一说法；"
     "禁止只用「并非撑起账面盈利」带过第（2）层。"
     "读者已看过调整后表和表下综合判断，不要再解释指标定义，也不要做经营点评。"
-    "还原利润万元数必须出现一次且与用户给定值一致。"
+    "调整后利润万元数必须出现一次且与用户给定值一致。"
     "对不上或有待人工，不得写成已核对通过。"
     "不替代评级，不预测违约，不写授信结论。"
 )
+
+_FORBIDDEN_PHRASES = ("自身经营", "利润表政府补助")
+
+
+def _strip_unfounded_trial(text: str, facts: dict[str, Any]) -> str:
+    """无待人工事项时，删掉模型擅自加的「试算」尾巴。"""
+    if facts.get("待人工"):
+        return text
+    for tail in ("以上为试算。", "以上为试算", "（试算）"):
+        text = text.replace(tail, "")
+    return text.rstrip()
 
 
 def _wan(x: Any) -> str:
@@ -120,6 +143,10 @@ def synthesis_facts(
     s_f = float(s) if isinstance(s, (int, float)) else _num(s)
     pl_f = float(s_pl) if isinstance(s_pl, (int, float)) else _num(s_pl)
     p_f = float(p) if isinstance(p, (int, float)) else _num(p)
+    if p_star_pl is None and p_f is not None and pl_f is not None:
+        p_star_pl = p_f - pl_f
+    if d_pl is None and p_f not in {None, 0.0} and pl_f is not None:
+        d_pl = pl_f / p_f
     gap = _two_subsidy_gap_large(s_f, pl_f, p_f)
     return {
         "公司": title,
@@ -131,6 +158,7 @@ def synthesis_facts(
         "计入损益占利润": _pct(d_pl),
         "两套补助是否差一大截": gap,
         "对照利润_万元": _wan(p_star_pl),
+        "对照符号": _sign(p_star_pl),
         "递延余额_万元": _wan(bal) if bal is not None else None,
         "本期资本化_万元": _wan(c),
         "摊销抽出_万元": _wan(restate.get("A_extracted", fn.get("A_yuan"))),
@@ -146,14 +174,20 @@ def synthesis_facts(
 
 
 def _layer2_pl_sentence(facts: dict[str, Any]) -> str:
-    """Mandatory layer-2 when S_pl ≫ S_nr. Everyday Chinese; no「并非撑起」alone."""
+    """关注事项：计入损益口径的压力测试对照；不改变核心还原。"""
     if not facts.get("两套补助是否差一大截"):
         return ""
     pl = facts.get("计入损益补助_万元") or "—"
     share = facts.get("计入损益占利润") or "—"
+    p_pl = facts.get("对照利润_万元") or "—"
+    if facts.get("对照符号") == "亏":
+        conclusion = f"对照利润转为亏损（{p_pl}万元）"
+    else:
+        conclusion = f"对照利润仍为正（{p_pl}万元）"
     return (
-        f"利润表政府补助合计{pl}万元、占利润{share}，"
-        "经常性或递延摊入未扣；还原仍只扣非经常。"
+        f"关注事项：计入当期损益的政府补助合计{pl}万元，占利润{share}；"
+        f"即使扣除全部计入损益补助，{conclusion}。"
+        "该对照为压力测试口径，不改变核心还原，还原仍只扣非经常补助。"
     )
 
 
@@ -165,15 +199,15 @@ def fallback_table_synthesis(facts: dict[str, Any]) -> str:
     book, rest = facts.get("账面符号"), facts.get("还原符号")
     if book == "盈" and rest == "亏":
         text = (
-            f"{name}账面为盈利，还原利润{p_star}万元已转为亏损，"
-            "自身经营未实现盈利，账面盈利由非经常补助或资本化撑起。"
+            f"核心结论：{name}账面为盈利，调整后利润{p_star}万元已转为亏损，"
+            "账面盈利由非经常补助或资本化撑起。"
         )
     elif rest == "亏":
-        text = f"{name}还原利润{p_star}万元，自身经营未实现盈利。"
+        text = f"核心结论：{name}调整后利润{p_star}万元，仍为亏损。"
         if s is not None and s > 0:
             text += "非经常补助只缩小了亏损，没有撑起账面盈利。"
     else:
-        text = f"{name}还原利润{p_star}万元，剔除两项调整后仍为盈利。"
+        text = f"核心结论：{name}调整后利润{p_star}万元，剔除两项调整后仍为盈利。"
         if s is not None and s > 0:
             # When layer-2 applies, avoid「并非撑起」as the only cover for the gap.
             if facts.get("两套补助是否差一大截"):
@@ -181,14 +215,14 @@ def fallback_table_synthesis(facts: dict[str, Any]) -> str:
             else:
                 text += "补助有贡献，但不是唯一支撑。"
     if c is None or abs(c) < 0.05:
-        text += "本期研发费用在当期消化，没有资本化后移。"
+        text += "本期研发支出均费用化，未发现资本化导致的费用确认后移。"
     else:
         text += f"本期资本化{facts.get('本期资本化_万元')}万元，部分研发费用后移。"
     if facts.get("研发占收入") not in {None, "—"}:
         text += f"研发投入强度为{facts['研发占收入']}。"
     layer2 = _layer2_pl_sentence(facts)
     if layer2:
-        text += layer2
+        text += "\n\n" + layer2
     if facts.get("待人工"):
         text += "以上为试算。"
     return text
@@ -206,19 +240,19 @@ def fallback_synthesis(facts: dict[str, Any]) -> str:
     if book == "盈" and rest == "亏":
         text = (
             f"{name}账面利润未能通过两项调整。"
-            f"扣除非经常补助并把本期资本化研发计回费用后，还原利润为{shown}万元，由盈转亏，"
+            f"扣除非经常补助并把本期资本化研发计回费用后，调整后利润为{shown}万元，由盈转亏，"
             "当期披露盈利主要来自政府补助或研发资本化，盈利质量不足。"
         )
     elif rest == "亏":
         text = (
-            f"{name}经两项调整后仍为亏损，还原利润{shown}万元。"
+            f"{name}经两项调整后仍为亏损，调整后利润{shown}万元。"
             "账面利润里的非经常补助和资本化没有把亏损做成盈利。"
         )
         if p is not None and p_star is not None and p_star < p:
-            text += "还原后亏损大于账面，补助只是减小了账面亏损。"
+            text += "调整后亏损大于账面，补助只是减小了账面亏损。"
     else:
         text = (
-            f"{name}经两项调整后仍为盈利，还原利润{shown}万元。"
+            f"{name}经两项调整后仍为盈利，调整后利润{shown}万元。"
             "扣除非经常补助并计回本期资本化研发后，盈利仍然在。"
         )
     if s is not None and s > 0:
@@ -231,9 +265,9 @@ def fallback_synthesis(facts: dict[str, Any]) -> str:
         text += layer2
     elif pl is not None and s is not None and abs(pl - s) > 0.1:
         # small gap: still note口径并列 without the mandatory layer-2 numbers
-        text += "计入损益补助合计与非经常口径不一致，扣除仍按非经常补助，不作改数凑平。"
+        text += "计入当期损益的政府补助合计与非经常口径不一致，扣除仍按非经常补助，不作改数凑平。"
     if c is None or abs(c) < 0.05:
-        text += "本期研发未资本化，不存在把研发支出留在开发支出里抬高利润。"
+        text += "本期研发支出均费用化，未发现资本化导致的费用确认后移。"
     else:
         text += (
             f"本期资本化{facts['本期资本化_万元']}万元，"
@@ -303,12 +337,19 @@ def _complete(
         text = (response.json()["choices"][0]["message"].get("content") or "").strip()
         if not text or not synthesis_numbers_ok(text, facts):
             return fallback(facts)
+        if any(tok in text for tok in _FORBIDDEN_PHRASES):
+            return fallback(facts)
+        text = _strip_unfounded_trial(text, facts)
         # Layer-2 gate: if gap is large, model must not cover with「并非撑起」alone.
         if facts.get("两套补助是否差一大截"):
-            need = "还原仍只扣非经常"
             pl_token = _compact(str(facts.get("计入损益补助_万元") or ""))
             body = _compact(text)
-            if need not in text and "经常性或递延摊入未扣" not in text:
+            if (
+                "核心结论" not in text
+                or "关注事项" not in text
+                or "不改变核心还原" not in text
+                or "还原仍只扣非经常" not in text
+            ):
                 return fallback(facts)
             if pl_token and pl_token != "—" and pl_token not in body:
                 return fallback(facts)

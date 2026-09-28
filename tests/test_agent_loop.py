@@ -312,3 +312,42 @@ def test_reconcile_pl_accepts_matching_earlier_tool_hit():
     ]
     hits = reconcile_submit(submitted, log)
     assert not any("计入损益补助合计" in x for x in hits)
+
+
+def test_citations_from_tool_log_dedupes_find_pages():
+    log = [
+        {"name": "find_non_recurring_grant", "result": {"ok": True, "page": 232}},
+        {"name": "find_pl_grant_total", "result": {"ok": True, "page": 230}},
+        {"name": "find_pl_grant_total", "result": {"ok": True, "page": 230}},
+        {"name": "find_rd_capitalization", "result": {"ok": False, "page": 21}},
+        {"name": "read_page", "result": {"ok": True, "page": 1}},
+    ]
+    assert agent_loop._citations_from_tool_log(log) == [
+        "第 232 页 非经常性损益明细表",
+        "第 230 页 政府补助附注-计入当期损益的政府补助",
+    ]
+
+
+def test_submit_without_citations_falls_back_to_tool_pages(api_env: None) -> None:
+    responses = [
+        _ok_response(
+            _assistant_tools(_tool_call("find_non_recurring_grant", {}, "c1"))
+        ),
+        _ok_response(
+            _assistant_tools(_tool_call("submit_footnote_fields", SUBMIT_ARGS, "c2"))
+        ),
+    ]
+    client = _mock_client_with_posts(responses)
+    found = {"ok": True, "page": 232}
+    submitted = {"ok": True, "submitted": SUBMIT_ARGS}
+    with patch.object(agent_loop.httpx, "Client", return_value=client), patch.object(
+        agent_loop, "_dispatch", side_effect=[found, submitted]
+    ):
+        out = run_agent_loop(
+            [],
+            code="688000",
+            year=2023,
+            totals_prefill={"P": 1.0, "R": 2.0, "E": 3.0},
+            max_steps=4,
+        )
+    assert out["citations"] == ["第 232 页 非经常性损益明细表"]
