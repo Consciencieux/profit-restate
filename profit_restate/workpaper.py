@@ -381,6 +381,29 @@ def _policy_brief(text: str, *, limit: int = 180) -> str:
     return "".join(parts)
 
 
+def _grant_judgment(r: dict[str, Any] | None, f: dict[str, Any], show_contrast: bool) -> str:
+    s_nr = _w(f.get("S_nr_yuan"))
+    d_s = _pct((r or {}).get("D_S")) if r else "—"
+    if show_contrast and r:
+        pl = _w(r.get("S_pl", f.get("pl_grant_total_yuan")))
+        d_pl = _pct(r.get("D_pl"))
+        p_pl = _w(r.get("P_star_pl"))
+        text = (
+            f"本项判断：核心还原只扣非经常性补助 {s_nr} 万元，占利润 {d_s}。"
+            f"计入当期损益的政府补助 {pl} 万元，占利润 {d_pl}；"
+            f"同一套资本化调整下对照利润 {p_pl} 万元。"
+            "该对照不改变核心还原。"
+        )
+        bal = f.get("deferred_balance_yuan")
+        if bal is not None:
+            text += f"期末递延收益—政府补助余额 {_w(bal)} 万元，属存量，不据此推断未来利润。"
+        return text
+    return (
+        f"本项判断：核心还原只扣非经常性补助 {s_nr} 万元，占利润 {d_s}。"
+        "计入损益补助与非经常口径接近或占利润不高，不作为本期主要调整因素。"
+    )
+
+
 def _to_markdown(p: dict[str, Any]) -> str:
     t = p.get("totals") or {}
     f = p.get("footnote") or {}
@@ -399,10 +422,17 @@ def _to_markdown(p: dict[str, Any]) -> str:
         "",
     ]
     if not pending:
-        lines += ["核对状态：已通过｜无需人工核验", ""]
+        lines += [
+            "## 核对状态",
+            "",
+            "程序核对通过，没有需要人工补看的抽取或对账问题。",
+            "",
+        ]
     else:
         lines += [
-            "核对状态：未通过｜需人工核验",
+            "## 核对状态",
+            "",
+            "下列事项未通过程序核对，调整后数字仅供对照，不能写成已核对通过。",
             "",
         ]
         for item in pending:
@@ -479,6 +509,8 @@ def _to_markdown(p: dict[str, Any]) -> str:
         if deferred_note and deferred_note != "—":
             dline += f"（{deferred_note}）"
         lines.append(dline)
+
+    lines += ["", _grant_judgment(r if isinstance(r, dict) else None, f, show_contrast)]
 
     lines += [
         "",
@@ -561,7 +593,9 @@ def _to_markdown(p: dict[str, Any]) -> str:
     if _inquiry_empty(inquiry):
         lines += [
             "",
-            "## 年报问询：未发现与政府补助或研发资本化直接相关的问询及回复。",
+            "## 年报问询",
+            "",
+            "本年年报正文中，未披露与政府补助或研发资本化有关的问询及回复。",
             "",
         ]
     else:
