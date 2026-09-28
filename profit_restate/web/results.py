@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -179,3 +180,129 @@ def list_out_choices() -> list[tuple[str, str]]:
         md_path, js_path = paths_for_stem(stem)
         choices.append((label_for_stem(stem, md_path, js_path), stem))
     return choices
+
+
+
+@dataclass
+class PreparedView:
+    """Gradio-free result of open/run/delete prep. ``kind`` drives UI updates."""
+
+    kind: str  # hold | error | filled | cleared
+    status: str = ""
+    summary: str = ""
+    md: str = ""
+    md_path: Path | None = None
+    js_path: Path | None = None
+    list_value: str | None = None
+    code: str | None = None
+    year: int | None = None
+    sync_inputs: bool = False
+    pending_delete: str | None = None
+    clear_overwrite: bool = False
+
+
+def prepare_open_result(filename: str | None) -> PreparedView:
+    """Load a saved result pair for the UI (no Gradio)."""
+    from profit_restate.web.summary import summary_from_files, summary_markdown
+
+    stem = normalize_result_stem(filename)
+    if not stem:
+        return PreparedView(kind="hold")
+    md_path, js_path = paths_for_stem(stem)
+    if md_path.parent.resolve() != OUT.resolve() or js_path.parent.resolve() != OUT.resolve():
+        return PreparedView(kind="error", status=f"文件不存在或不在 out/ 目录：{filename}")
+    if not md_path.is_file() and not js_path.is_file():
+        return PreparedView(kind="error", status=f"文件不存在或不在 out/ 目录：{filename}")
+
+    code_s, year_i = parse_code_year_from_stem(stem)
+    if js_path.is_file() and (not code_s or year_i is None):
+        try:
+            data = json.loads(js_path.read_text(encoding="utf-8"))
+            code_s = code_s or str(data.get("code") or "") or None
+            if year_i is None and data.get("year") is not None:
+                year_i = int(data["year"])
+        except (json.JSONDecodeError, TypeError, ValueError):
+            pass
+
+    if md_path.is_file():
+        md = md_path.read_text(encoding="utf-8")
+        status = f"已打开：{md_path.name}"
+    else:
+        md = (
+            f"（仅打开了 JSON：`{js_path.name}`。"
+            f"同名的结果说明 `.md` 不存在，无法展示全文。）"
+        )
+        status = f"已打开：{js_path.name}（无配套 Markdown）"
+
+    if code_s and year_i is not None:
+        card = summary_markdown(summary_from_files(code_s, year_i, md_path, js_path))
+    else:
+        card = summary_markdown({"已找到": True, "证券代码": code_s, "年份": year_i})
+
+    return PreparedView(
+        kind="filled",
+        summary=card,
+        md=md,
+        md_path=md_path if md_path.is_file() else None,
+        js_path=js_path if js_path.is_file() else None,
+        status=status,
+        list_value=stem,
+        code=code_s,
+        year=year_i,
+        sync_inputs=bool(code_s and year_i is not None),
+    )
+
+
+def prepare_run_result(
+    code: str, year: Any, force_fetch: bool, allow_overwrite: bool
+) -> PreparedView:
+    """Validate inputs, run pipeline, and assemble view data (no Gradio)."""
+    from profit_restate.pipeline import run as pipeline_run
+    from profit_restate.web.summary import summary_from_payload, summary_markdown
+
+    code_s, year_i, err = parse_inputs(code, year)
+    if err:
+        return PreparedView(kind="error", status=err)
+    assert code_s is not None and year_i is not None
+    blocked = overwrite_block_reason(code_s, year_i, bool(allow_overwrite))
+    if blocked:
+        return PreparedView(kind="error", status=blocked)
+    payload = pipeline_run(code_s, year_i, force_fetch=bool(force_fetch))
+    summary = summary_markdown(summary_from_payload(payload))
+    md_path = Path(payload["workpaper_md"])
+    js_path = Path(payload.get("workpaper_json") or "")
+    md = md_path.read_text(encoding="utf-8") if md_path.is_file() else ""
+    stem = result_stem(code_s, year_i)
+    status = (
+        f"分析完成。结果已保存为 out/{stem}.md"
+        f"（及同名 .json）。可从下方列表再次打开。"
+    )
+    return PreparedView(
+        kind="filled",
+        summary=summary,
+        md=md,
+        md_path=md_path if md_path.is_file() else None,
+        js_path=js_path if js_path.is_file() else None,
+        status=status,
+        list_value=stem,
+        code=code_s,
+        year=year_i,
+        sync_inputs=True,
+        clear_overwrite=True,
+    )
+
+
+def prepare_delete_result(
+    filename: str | None, pending: str | None
+) -> PreparedView:
+    """Two-step delete prep (no Gradio)."""
+    msg, new_pending, removed = plan_or_delete(filename, pending)
+    if not removed:
+        return PreparedView(kind="hold", status=msg, pending_delete=new_pending)
+    return PreparedView(
+        kind="cleared",
+        status=msg,
+        pending_delete=new_pending,
+        md_path=None,
+        js_path=None,
+    )

@@ -224,8 +224,11 @@ def test_gold_restate_jimi():
     assert r.D_S_R == pytest.approx(0.006596, abs=1e-5)
     assert r.kappa == 0.0
     assert r.rho_star == pytest.approx(0.115470, abs=1e-5)
+    assert r.P_star_pl is not None
     assert abs(r.P_star_pl - 41_668_875.16) < 0.01
+    assert r.D_pl is not None
     assert r.D_pl == pytest.approx(0.687101, abs=1e-5)
+    assert r.D_def is not None
     assert r.D_def == pytest.approx(0.218792, abs=1e-5)
 
 
@@ -242,10 +245,13 @@ def test_gold_restate_fuxing():
     )
     assert abs(r.P_star - 3_880_316_288.21) < 0.01
     # 对照口径与核心口径用同一套资本化调整
-    assert abs(r.P_star_pl - 3_865_453_525.47) < 0.01
-    assert abs(r.P_star_pl - (r.P - 169_802_882.70 - r.C + r.A)) < 0.01
-    assert abs(r.P_star_pl - (r.P - 169_802_882.70)) > 1.0
+    assert r.P_star_pl is not None
+    p_star_pl = r.P_star_pl
+    assert abs(p_star_pl - 3_865_453_525.47) < 0.01
+    assert abs(p_star_pl - (r.P - 169_802_882.70 - r.C + r.A)) < 0.01
+    assert abs(p_star_pl - (r.P - 169_802_882.70)) > 1.0
     assert r.D_S == pytest.approx(0.030309, abs=1e-5)
+    assert r.D_pl is not None
     assert r.D_pl == pytest.approx(0.033217, abs=1e-5)
     assert r.kappa == pytest.approx(0.321350, abs=1e-5)
     assert r.rho_star == pytest.approx(0.141919, abs=1e-5)

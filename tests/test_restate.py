@@ -69,14 +69,20 @@ def test_contrast_metrics_when_s_pl_present():
         Deferred_flow=29_136_652.32,
     )
     assert out.P_star == 133_170_331.94 - 22_872_811.93
-    assert abs(out.P_star_pl - (133_170_331.94 - 91_501_456.78)) < 1e-6
-    assert abs(out.D_pl - 91_501_456.78 / 133_170_331.94) < 1e-9
-    assert abs(out.D_def - 29_136_652.32 / 133_170_331.94) < 1e-9
+    assert out.P_star_pl is not None
+    assert out.D_pl is not None
+    assert out.D_def is not None
+    p_star_pl = out.P_star_pl
+    d_pl = out.D_pl
+    d_def = out.D_def
+    assert abs(p_star_pl - (133_170_331.94 - 91_501_456.78)) < 1e-6
+    assert abs(d_pl - 91_501_456.78 / 133_170_331.94) < 1e-9
+    assert abs(d_def - 29_136_652.32 / 133_170_331.94) < 1e-9
     assert out.kappa == 0.0
     # D_pl ~68.7% → 高；主路径 P* 仍用 S_nr
     from profit_restate.restate import d_pl_band
 
-    assert d_pl_band(out.D_pl) == "高"
+    assert d_pl_band(d_pl) == "高"
     assert d_pl_band(0.19) == "不高"
     assert d_pl_band(0.20) == "偏高"
     assert d_pl_band(0.50) == "高"

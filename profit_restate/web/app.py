@@ -2,30 +2,17 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
-from profit_restate.paths import OUT
-from profit_restate.pipeline import run as pipeline_run
 from profit_restate.web.results import (
+    PreparedView,
     list_hint_text,
     list_out_choices,
-    normalize_result_stem,
-    overwrite_block_reason,
-    parse_code_year_from_stem,
-    parse_inputs,
-    paths_for_stem,
-    plan_or_delete,
-    result_stem,
-    status_line,
+    prepare_delete_result,
+    prepare_open_result,
+    prepare_run_result,
 )
-from profit_restate.web.summary import (
-    summary_from_files,
-    summary_from_payload,
-    summary_markdown,
-)
-
 # DownloadButton 无文件时用 None；有文件时传路径字符串
 _NO_FILE = None
 
@@ -44,6 +31,7 @@ _LAUNCH_CSS = """
 #run-status .progress-text { display: none !important; }
 #run-status .eta-bar { display: none !important; }
 """
+
 
 def _download_updates(
     md_path: Path | None, js_path: Path | None
@@ -68,6 +56,8 @@ def _error_outputs(msg: str) -> tuple[Any, ...]:
     """报错只写入状态栏，不写入底稿区。"""
     import gradio as gr
 
+    from profit_restate.web.results import status_line
+
     dl_md, dl_json = _download_updates(None, None)
     choices = list_out_choices()
     return (
@@ -83,32 +73,46 @@ def _error_outputs(msg: str) -> tuple[Any, ...]:
     )
 
 
-def _filled_view(
-    *,
-    summary: str,
-    md: str,
-    dl_md: Any,
-    dl_json: Any,
-    status: str,
-    list_value: str | None,
-    code: str | None = None,
-    year: int | None = None,
-    sync_inputs: bool = False,
-) -> tuple[Any, ...]:
+def _filled_view(view: PreparedView) -> tuple[Any, ...]:
     import gradio as gr
 
+    dl_md, dl_json = _download_updates(view.md_path, view.js_path)
     choices = list_out_choices()
     return (
-        summary,
-        md,
+        view.summary,
+        view.md,
         dl_md,
         dl_json,
-        status,
-        gr.update(choices=choices, value=list_value),
-        gr.update(value=code) if sync_inputs else gr.update(),
-        gr.update(value=year) if sync_inputs else gr.update(),
+        view.status,
+        gr.update(choices=choices, value=view.list_value),
+        gr.update(value=view.code) if view.sync_inputs else gr.update(),
+        gr.update(value=view.year) if view.sync_inputs else gr.update(),
         list_hint_text(len(choices)),
     )
+
+
+def _apply_prepared(view: PreparedView) -> tuple[Any, ...]:
+    if view.kind == "hold":
+        return _hold_view()
+    if view.kind == "error":
+        return _error_outputs(view.status)
+    if view.kind == "cleared":
+        import gradio as gr
+
+        dl_md, dl_json = _download_updates(None, None)
+        choices = list_out_choices()
+        return (
+            "",
+            "",
+            dl_md,
+            dl_json,
+            view.status,
+            gr.update(choices=choices, value=None),
+            gr.update(),
+            gr.update(),
+            list_hint_text(len(choices)),
+        )
+    return _filled_view(view)
 
 
 def do_run(
@@ -118,39 +122,12 @@ def do_run(
     import gradio as gr
 
     try:
-        code_s, year_i, err = parse_inputs(code, year)
-        if err:
-            return _error_outputs(err) + (gr.update(),)
-        assert code_s is not None and year_i is not None
-        blocked = overwrite_block_reason(code_s, year_i, bool(allow_overwrite))
-        if blocked:
-            return _error_outputs(blocked) + (gr.update(),)
-        payload = pipeline_run(code_s, year_i, force_fetch=bool(force_fetch))
-        summary = summary_markdown(summary_from_payload(payload))
-        md_path = Path(payload["workpaper_md"])
-        js_path = Path(payload.get("workpaper_json") or "")
-        md = md_path.read_text(encoding="utf-8") if md_path.is_file() else ""
-        dl_md, dl_json = _download_updates(
-            md_path if md_path.is_file() else None,
-            js_path if js_path.is_file() else None,
-        )
-        stem = result_stem(code_s, year_i)
-        status = (
-            f"分析完成。结果已保存为 out/{stem}.md"
-            f"（及同名 .json）。可从下方列表再次打开。"
-        )
-        view = _filled_view(
-            summary=summary,
-            md=md,
-            dl_md=dl_md,
-            dl_json=dl_json,
-            status=status,
-            list_value=stem,
-            code=code_s,
-            year=year_i,
-            sync_inputs=True,
-        )
-        return view + (gr.update(value=False),)
+        view = prepare_run_result(code, year, force_fetch, allow_overwrite)
+        if view.kind == "error":
+            return _error_outputs(view.status) + (gr.update(),)
+        out = _filled_view(view)
+        overwrite_update = gr.update(value=False) if view.clear_overwrite else gr.update()
+        return out + (overwrite_update,)
     except Exception as exc:  # noqa: BLE001
         return _error_outputs(str(exc)) + (gr.update(),)
 
@@ -168,57 +145,7 @@ def do_refresh_list() -> tuple[Any, Any]:
 def do_open_selected(filename: str | None) -> tuple[Any, ...]:
     """Open a result pair; empty selection from list-change is ignored."""
     try:
-        stem = normalize_result_stem(filename)
-        if not stem:
-            return _hold_view()
-        md_path, js_path = paths_for_stem(stem)
-        if md_path.parent.resolve() != OUT.resolve() or js_path.parent.resolve() != OUT.resolve():
-            return _error_outputs(f"文件不存在或不在 out/ 目录：{filename}")
-        if not md_path.is_file() and not js_path.is_file():
-            return _error_outputs(f"文件不存在或不在 out/ 目录：{filename}")
-
-        code_s, year_i = parse_code_year_from_stem(stem)
-        if js_path.is_file() and (not code_s or year_i is None):
-            try:
-                data = json.loads(js_path.read_text(encoding="utf-8"))
-                code_s = code_s or str(data.get("code") or "") or None
-                if year_i is None and data.get("year") is not None:
-                    year_i = int(data["year"])
-            except (json.JSONDecodeError, TypeError, ValueError):
-                pass
-
-        if md_path.is_file():
-            md = md_path.read_text(encoding="utf-8")
-            status = f"已打开：{md_path.name}"
-        else:
-            md = (
-                f"（仅打开了 JSON：`{js_path.name}`。"
-                f"同名的结果说明 `.md` 不存在，无法展示全文。）"
-            )
-            status = f"已打开：{js_path.name}（无配套 Markdown）"
-
-        if code_s and year_i is not None:
-            card = summary_markdown(
-                summary_from_files(code_s, year_i, md_path, js_path)
-            )
-        else:
-            card = summary_markdown({"已找到": True, "证券代码": code_s, "年份": year_i})
-
-        dl_md, dl_json = _download_updates(
-            md_path if md_path.is_file() else None,
-            js_path if js_path.is_file() else None,
-        )
-        return _filled_view(
-            summary=card,
-            md=md,
-            dl_md=dl_md,
-            dl_json=dl_json,
-            status=status,
-            list_value=stem,
-            code=code_s,
-            year=year_i,
-            sync_inputs=bool(code_s and year_i is not None),
-        )
+        return _apply_prepared(prepare_open_result(filename))
     except Exception as exc:  # noqa: BLE001
         return _error_outputs(str(exc))
 
@@ -227,28 +154,13 @@ def do_delete_selected(
     filename: str | None, pending: str | None
 ) -> tuple[Any, ...]:
     """Two-step delete; status is the only feedback channel."""
-    import gradio as gr
-
     try:
-        msg, new_pending, removed = plan_or_delete(filename, pending)
-        if not removed:
+        view = prepare_delete_result(filename, pending)
+        if view.kind == "hold":
             held = list(_hold_view())
-            held[_STATUS_SLOT] = msg
-            return tuple(held) + (new_pending,)
-        dl_md, dl_json = _download_updates(None, None)
-        choices = list_out_choices()
-        return (
-            "",
-            "",
-            dl_md,
-            dl_json,
-            msg,
-            gr.update(choices=choices, value=None),
-            gr.update(),
-            gr.update(),
-            list_hint_text(len(choices)),
-            new_pending,
-        )
+            held[_STATUS_SLOT] = view.status
+            return tuple(held) + (view.pending_delete,)
+        return _apply_prepared(view) + (view.pending_delete,)
     except Exception as exc:  # noqa: BLE001
         return (*_hold_view()[:4], f"删除失败：{exc}", *_hold_view()[5:], pending)
 
