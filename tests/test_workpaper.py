@@ -89,7 +89,10 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "### 备查（不改变还原）" in md
     assert "备查、不计入还原" not in md
     assert "计入损益补助合计：1,872.2 万元（第 230 页）；不计入还原" in md
-    assert "| 非经常性补助 $S_{\\mathrm{nr}}$ | 1,725.0 万元 | 第 232 页；还原扣除项 |" in md
+    assert "| 非经常性补助 $S_{\\mathrm{nr}}$ | 1,725.0 | 第 232 页 |" in md
+    assert "页码/含义" not in md
+    assert "### 占账面比例" in md
+    assert "### 占研发 / 收入比例" in md
     assert "调整后利润 $P^{\\ast}$" in md
     assert "本期资本化研发 / 研发投入 $\\kappa$" in md
     assert "## 调整前" not in md

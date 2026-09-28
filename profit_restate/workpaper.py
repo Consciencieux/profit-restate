@@ -402,17 +402,20 @@ def _to_markdown(p: dict[str, Any]) -> str:
         "",
         "### 还原用指标",
         "",
-        "| 指标 | 值 | 页码/含义 |",
+        "| 指标 | 万元 | 页码 |",
         "| --- | ---: | --- |",
-        f"| 非经常性补助 $S_{{\\mathrm{{nr}}}}$ | {_w(f.get('S_nr_yuan'))} 万元 | {_page_str(f.get('S_nr_page'))}；还原扣除项 |",
+        f"| 非经常性补助 $S_{{\\mathrm{{nr}}}}$ | {_w(f.get('S_nr_yuan'))} | {_page_str(f.get('S_nr_page'))} |",
     ]
     if isinstance(r, dict):
-        lines.append(
-            f"| 非经常性补助 / 利润 $D_{{S}}$ | {_pct(r.get('D_S'))} | {meaning.get('D_S', '')} |"
-        )
-        lines.append(
-            f"| 非经常性补助 / 收入 $D_{{S}}^{{R}}$ | {_pct(r.get('D_S_R'))} | {meaning.get('D_S_R', '')} |"
-        )
+        lines += [
+            "",
+            "### 占账面比例",
+            "",
+            "| 指标 | 值 | 含义 |",
+            "| --- | ---: | --- |",
+            f"| 非经常性补助 / 利润 $D_{{S}}$ | {_pct(r.get('D_S'))} | {meaning.get('D_S', '')} |",
+            f"| 非经常性补助 / 收入 $D_{{S}}^{{R}}$ | {_pct(r.get('D_S_R'))} | {meaning.get('D_S_R', '')} |",
+        ]
     lines += _project_block(f)
 
     deferred_amt, deferred_note = _deferred_structure(f)
@@ -466,19 +469,23 @@ def _to_markdown(p: dict[str, Any]) -> str:
         "",
         "### 还原用指标",
         "",
-        "| 指标 | 值 | 页码/含义 |",
+        "| 指标 | 万元 | 页码 |",
         "| --- | ---: | --- |",
-        f"| 本期资本化研发 $C$ | {_w(f.get('C_yuan'))} 万元 | {_page_str(f.get('C_page'))}；还原时计入费用 |",
-        f"| 摊销 $A$（抽出） | {_w(f.get('A_yuan'))} 万元 | {_page_str(f.get('A_page'))} |",
-        f"| 摊销计入还原 | {_w(a_applied)} 万元 | {a_note} |",
+        f"| 本期资本化研发 $C$ | {_w(f.get('C_yuan'))} | {_page_str(f.get('C_page'))} |",
+        f"| 摊销 $A$（抽出） | {_w(f.get('A_yuan'))} | {_page_str(f.get('A_page'))} |",
+        f"| 摊销计入还原 | {_w(a_applied)} | {_page_str(f.get('A_page'))} |",
     ]
+    lines.append(f"摊销采信：{a_note}。")
     if isinstance(r, dict):
-        lines.append(
-            f"| 本期资本化研发 / 研发投入 $\\kappa$ | {_pct(r.get('kappa'))} | {meaning.get('kappa', '')} |"
-        )
-        lines.append(
-            f"| 研发投入强度 $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} | {meaning.get('rho_star', '')} |"
-        )
+        lines += [
+            "",
+            "### 占研发 / 收入比例",
+            "",
+            "| 指标 | 值 | 含义 |",
+            "| --- | ---: | --- |",
+            f"| 本期资本化研发 / 研发投入 $\\kappa$ | {_pct(r.get('kappa'))} | {meaning.get('kappa', '')} |",
+            f"| 研发投入强度 $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} | {meaning.get('rho_star', '')} |",
+        ]
     if not a_accepted and f.get("A_yuan") is not None:
         lines += [
             "",
