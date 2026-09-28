@@ -1,6 +1,6 @@
 # 仓库布局
 
-本页是各目录用途的开发者地图（目录职责 + 布局树）。模块划分、数据流与代码须保证的约定见 [architecture.md](architecture.md)。产品主张与结果说明读法见 [product/overview.md](../product/overview.md)。
+模块划分、数据流与代码须保证的约定见 [architecture.md](architecture.md)。产品主张与结果说明读法见 [product/overview.md](../product/overview.md)。
 
 ```
 profit-restate/
@@ -38,6 +38,8 @@ profit-restate/
 │   │   └── table.py
 │   └── agent/
 │       ├── loop.py           # 附注智能体主路径
+│       ├── tool_runtime.py   # 工具表、派发与消息序列化
+│       ├── submit_check.py   # submit 对账与 citations 兜底
 │       └── synthesis.py      # 综合判断模板
 │
 ├── docs/
@@ -53,4 +55,4 @@ profit-restate/
 └── out/                      # 结果说明输出 —— 不入库
 ```
 
-`.venv/`、`.pytest_cache/`、`__pycache__/`、真实 `.env` 为本地环境或缓存，故不列入上方树。`data/cache/`、`out/` 已在 `.gitignore` 中排除。安装与密钥见根 README。
+`.venv/`、`.pytest_cache/`、`__pycache__/`、真实 `.env` 为本地环境或缓存；`data/cache/`、`out/` 已在 `.gitignore` 中排除。安装与密钥见根 README。

@@ -1,7 +1,5 @@
 # 工程文档
 
-面向开发者：本仓库预期如何实现、先做什么、改代码时注意什么。
-
 ## 先读
 
 | 文档 | 说明 |
@@ -11,8 +9,6 @@
 | [roadmap.md](roadmap.md) | 路线图：尚未完成的工作（已完成见 CHANGELOG） |
 
 产品怎么用、主张摘要见 [`../product/`](../product/README.md)。
-
-方案书仓库 `gonghang-cup` 的 `docs/design.md` / `docs/innovation.md` 是作品主张与写作用设计；本目录不搬方案书全文。
 
 ## 不放这里
 

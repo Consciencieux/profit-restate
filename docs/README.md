@@ -1,6 +1,6 @@
 # 文档（docs/）
 
-本目录放**需要展开写的说明**。根目录 `README.md` / `CONTRIBUTING.md` / `AGENTS.md` 只做入口，避免同一段说明复制多处。
+根目录 `README.md` / `CONTRIBUTING.md` / `AGENTS.md` 只做入口，避免同一段说明复制多处。
 
 ## 和根目录文件怎么分工
 
