@@ -247,7 +247,38 @@ def _facts_for_model(facts: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+_LEAK_MARKERS = (
+    "事实：",
+    '"judgment"',
+    '"两套补助是否差一大截"',
+    '"core_impact"',
+    '"capitalization_level"',
+)
+
+
+def _leaked_internal_payload(text: str) -> bool:
+    """Model copied the facts JSON or judgment object into the workpaper."""
+    body = str(text or "")
+    if any(tok in body for tok in _LEAK_MARKERS):
+        return True
+    if body.count("{") >= 2 and '"公司"' in body:
+        return True
+    return False
+
+
+def strip_leaked_payload(text: str) -> str:
+    """Drop a trailing 事实：{...} dump if a model pasted the prompt payload."""
+    raw = str(text or "").strip()
+    for marker in ("\n事实：", "\n事实:", "事实：{"):
+        i = raw.find(marker)
+        if i >= 0:
+            raw = raw[:i].rstrip()
+    return raw
+
+
 def _judgment_gate(text: str, facts: dict[str, Any]) -> bool:
+    if _leaked_internal_payload(text):
+        return False
     j = facts.get("_judgment")
     dep = None
     if isinstance(j, ReviewJudgment):
@@ -308,6 +339,9 @@ def _complete(
             "本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移",
         )
         text = _strip_unfounded_trial(text, facts)
+        text = strip_leaked_payload(text)
+        if _leaked_internal_payload(text):
+            return draft
         if facts.get("两套补助是否差一大截"):
             pl_token = _compact(str(facts.get("计入损益补助_万元") or ""))
             body = _compact(text)
@@ -335,9 +369,5 @@ def write_table_synthesis(facts: dict[str, Any]) -> str:
 
 
 def write_synthesis(facts: dict[str, Any]) -> str:
-    return _complete(
-        PROMPT_QUALITY,
-        "只润色下列草稿，不要改判断。\n",
-        facts,
-        fallback_synthesis,
-    )
+    """文末审查只用判断模板，不再送模型润色（避免把事实 JSON 贴进底稿）。"""
+    return fallback_synthesis(facts)

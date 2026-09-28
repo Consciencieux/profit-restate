@@ -5,6 +5,7 @@ from __future__ import annotations
 from profit_restate.agent.synthesis import (
     fallback_synthesis,
     fallback_table_synthesis,
+    strip_leaked_payload,
     synthesis_facts,
     synthesis_numbers_ok,
 )
@@ -176,6 +177,20 @@ def test_fallback_synthesis_uses_table_bands():
     assert "自身经营" not in text
     assert "自身没有赚到钱" not in text
     assert "投入尚未被收入覆盖" not in text
+
+
+def test_workpaper_strips_leaked_facts_json():
+    payload = _anluo_payload()
+    payload["quality_review"] = (
+        "整体判断：两项调整后仍为亏损。\n"
+        "事实：{\"公司\": \"安路科技（688107）2025年报\", \"judgment\": {\"grant\": {\"core_impact\": \"limited\"}}}"
+    )
+    md = _to_markdown(payload)
+    assert "整体判断：两项调整后仍为亏损。" in md
+    assert "事实：" not in md
+    assert '"judgment"' not in md
+    assert "core_impact" not in md
+    assert strip_leaked_payload(payload["quality_review"]).endswith("仍为亏损。")
 
 
 def test_synthesis_rejects_wrong_restated_profit():

@@ -10,7 +10,7 @@
 - 结论层改为「枚举 + 触发条件 → Python 人话」：`profit_restate/judgment.py` 产出 `grant` / `capitalization` / `overall` 判断对象，写入 `workpaper.json` 的 `judgment`
 - 政府补助三级互不混用：核心影响（`limited` / `material` / `earnings_direction_changed`）、敏感性（`low` / `high`）、依赖（默认 `not_identifiable`，高门槛才 `strong`）；单期不做跨年「持续依赖」
 - 对照表展开闸门（$D_{pl}\\ge20\\%$ 或口径差相对利润 $\\ge10\\%$）与敏感性判断（$D_{pl}\\ge50\\%$）分开
-- 底稿收尾：综合调整结果不再重复「核心结论/关注事项」；本项结论去掉正文前缀；核对状态改为「已通过｜无需人工核验」/「待人工核验」；资本化政策口径改为「技术可行性及经济可行性研究」
+- 文末盈利质量审查不再送模型润色；拦截并把「事实：{...}」类提示词泄漏从底稿剥离
 
 ### Changed
 

@@ -12,6 +12,7 @@ from profit_restate.checker import (
     item_name,
     pending_from_checker_dict,
 )
+from profit_restate.agent.synthesis import strip_leaked_payload
 from profit_restate.judgment import (
     build_judgment,
     render_capex_item,
@@ -623,7 +624,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
             lines.append(f"- {item}")
 
     lines += ["", "", "## 盈利质量审查", ""]
-    quality = (p.get("quality_review") or "").strip()
+    quality = strip_leaked_payload((p.get("quality_review") or "").strip())
     if quality:
         lines.append(_norm_pages(quality))
     else:
