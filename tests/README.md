@@ -13,7 +13,7 @@
 | 公司名 | 可随意起名（如「示例科技」），或借用真实代码只测接口格式 | 须按方案标准选定后再写入 |
 
 
-演示样本与金标准进度见 [docs/product/overview.md](../docs/product/overview.md) 与 [roadmap](../docs/engineering/roadmap.md)。金标准只保留两家演示户的最小回归（`test_golden_demo.py`），不代表已有完整案例库。
+演示样本与金标准进度见 [docs/product/overview.md](../docs/product/overview.md) 与 [roadmap](../docs/engineering/roadmap.md)。金标准最小回归只覆盖部分演示户（`test_golden_demo.py`），不代表已有完整案例库。
 
 ## 当前文件与覆盖要点
 
