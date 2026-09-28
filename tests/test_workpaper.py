@@ -59,9 +59,9 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "### 综合判断" not in md
     assert "综合判断：" not in md
     assert md.index("## 基础数据") < md.index("## 政府补助审查") < md.index("## 研发资本化审查")
-    assert md.index("## 研发资本化审查") < md.index("## 综合调整结果") < md.index("## 待人工核验")
-    assert md.index("### 资本化依据") < md.index("## 年报中的问询回复")
-    assert md.index("## 年报中的问询回复") < md.index("## 事实出处")
+    assert md.index("## 研发资本化审查") < md.index("## 综合调整结果") < md.index("## 核对状态")
+    assert md.index("### 资本化依据") < md.index("## 年报问询")
+    assert md.index("## 年报问询") < md.index("## 事实出处")
     assert md.index("## 事实出处") < md.index("## 盈利质量审查")
     assert "## 调整项" not in md
     assert "## 项目级补助" not in md
@@ -71,7 +71,11 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "摘自年报第 135 页" in md
     assert "开发阶段满足资本化条件" in md
     assert "未摘到与补助或资本化有关的问询回复" not in md
-    assert "## 年报中的问询回复" in md
+    assert "## 年报问询" in md
+    assert "未披露与政府补助或研发资本化有关的问询及回复" in md
+    assert "程序核对通过，没有需要人工补看的抽取或对账问题" in md
+    assert "## 待人工核验" not in md
+    assert "## 年报中的问询回复" not in md
     assert "不是检索全部监管问询" not in md
     assert "问询函：无" not in md
     assert "## 政策 / 问询" not in md

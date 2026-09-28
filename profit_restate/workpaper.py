@@ -531,29 +531,54 @@ def _to_markdown(p: dict[str, Any]) -> str:
         lines += ["", table_syn, ""]
     else:
         lines += [
-            "**无法还原（输入不全）** — 核对器已拦截或缺必要字段；见「待人工核验」。",
+            "**无法还原（输入不全）** — 核对器已拦截或缺必要字段；见核对状态。",
             "",
         ]
 
     if not pending:
-        lines += ["", "## 待人工核验：无", ""]
+        lines += [
+            "",
+            "## 核对状态",
+            "",
+            "程序核对通过，没有需要人工补看的抽取或对账问题。",
+            "",
+        ]
     else:
-        lines += ["", "## 待人工核验", ""]
+        lines += [
+            "",
+            "## 核对状态",
+            "",
+            "下列事项未通过程序核对，调整后数字仅供对照，不能写成已核对通过。",
+            "",
+        ]
         for item in pending:
             lines.append(f"- **{item_name(item)}**：{_norm_pages(item_detail(item))}")
         lines.append("")
 
     inquiry = f.get("inquiry_text")
     if _inquiry_empty(inquiry):
-        lines += ["", "## 年报中的问询回复：无", ""]
+        lines += [
+            "",
+            "## 年报问询",
+            "",
+            "本年年报正文中，未披露与政府补助或研发资本化有关的问询及回复。",
+            "",
+        ]
     else:
-        lines += ["", "## 年报中的问询回复", ""]
-        note = _page_note(f.get("inquiry_page"))
-        if note:
-            lines.append(note)
+        lines += ["", "## 年报问询", ""]
+        page_note = _page_note(f.get("inquiry_page"))
+        if page_note:
+            lines.append(
+                f"年报第 {f.get('inquiry_page')} 页披露了与政府补助或研发资本化有关的问询及回复。"
+            )
+        else:
+            lines.append("年报正文披露了与政府补助或研发资本化有关的问询及回复。")
+        if page_note:
+            lines.append(page_note)
         lines.append(_norm_pages(inquiry))
         lines.append("")
-    lines += ["", "", "## 事实出处", ""]
+
+    lines += ["", "## 事实出处", ""]
     evidence = _evidence_lines(f, cites)
     if not evidence:
         lines.append("无")
