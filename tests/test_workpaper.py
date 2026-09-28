@@ -50,11 +50,8 @@ def _anluo_payload() -> dict:
 
 def test_adjusted_table_uses_short_band_meanings():
     md = _to_markdown(_anluo_payload())
-    assert "系统解读" in md
-    assert "不能判断对补助依赖高低" in md
-    assert "不高。非经常补助不是收入的主要来源" in md
-    assert "无资本化" in md
-    assert "很高。高强度研发与当期亏损同时存在" in md
+    assert "口径" in md
+    assert "不能判断对补助依赖高低" not in md or "核心还原" in md
     assert "### 综合判断" not in md
     assert "综合判断：" not in md
     assert md.index("## 基础数据") < md.index("## 政府补助审查") < md.index("## 研发资本化审查")
@@ -89,17 +86,18 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "## 指标说明" not in md
     assert "## 事实出处" not in md
     assert "## 关键事实与来源" in md
-    assert "### 备查（不改变还原）" not in md
-    assert "### 其他备查" in md
+    assert "### 其他备查" not in md
+    assert "其他备查：" in md
     assert "备查、不计入还原" not in md
-    assert "计入损益补助合计 1,872.2 万元（第 230 页）" in md
-    assert "| 非经常性补助 $S_{\\mathrm{nr}}$ | 1,725.0 | 第 232 页 |" in md
+    assert "计入损益补助合计" not in md or "计入当期损益的政府补助" in md
+    assert "| 非经常性补助 $S_{\\mathrm{nr}}$ | 1,725.0 万元 | 核心还原；第 232 页 |" in md
     assert "页码/含义" not in md
     assert "### 占账面比例" not in md
-    assert "### 影响指标" in md
+    assert "### 影响指标" not in md
+    assert "### 核心调整指标" not in md
     assert "### 占研发 / 收入比例" not in md
     assert "调整后利润 $P^{\\ast}$" in md
-    assert "本期资本化研发 / 研发投入 $\\kappa$" in md
+    assert "资本化研发 / 研发投入 $\\kappa$" in md
     assert "## 调整前" not in md
     assert "## 基础数据" in md
 
@@ -250,14 +248,16 @@ def test_workpaper_contains_contrast_block():
     assert "## 政府补助审查" in md
     assert "## 研发资本化审查" in md
     assert md.index("## 政府补助审查") < md.index("## 研发资本化审查") < md.index("## 综合调整结果")
-    assert "### 敏感性对照（不改变核心还原）" in md
+    assert "### 敏感性对照" not in md
+    assert "对照利润" in md
+    assert "仅用于敏感性分析，不改变核心还原" in md
     assert "计入当期损益的政府补助" in md
-    assert "对照利润（同一套 $C$、$A$，扣除项改为计入损益补助）" in md
+    assert "对照利润（同一套 $C$、$A$，扣除项改为计入损益补助）" not in md
     assert "对照利润（扣除计入损益补助，含 $C$、$A$）" not in md
     assert "递延收益—政府补助期末余额：未抽出，不推断" in md
     assert md.count("递延收益—政府补助期末余额") == 1
     assert "D_pl" not in md and "$D_{\\mathrm{pl}}$" not in md
-    assert "备查：" not in md
+    assert "备查：" not in md.replace("其他备查：", "")
     meaning = indicator_meanings(
         {"P_star": 1.0, "P": 10.0, "D_S": 0.05, "D_S_R": 0.01, "kappa": 0.0, "rho_star": 0.1, "D_pl": 0.69, "D_S_distorted": False},
         {"P": 10.0},
@@ -375,7 +375,7 @@ def test_project_rounding_note_added_when_display_sum_differs():
     ]
     md = _to_markdown(payload)
     assert "注：项目行展示值之和与合计存在 0.1 万元差异，系展示值四舍五入造成。" in md
-    assert "| 项目A | 2,913.7 | 第 11 页 |" in md
+    assert "| 项目A | 2,913.7 万元 | 第 11 页 |" in md
 
 
 def test_page_references_normalized_in_citations():

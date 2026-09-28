@@ -344,20 +344,17 @@ def _deferred_structure(f: dict[str, Any]) -> tuple[Any, str]:
     return f.get("deferred_transfer_yuan"), _page_str(f.get("deferred_page"))
 
 
-def _project_block(f: dict[str, Any]) -> list[str]:
+def _project_rows(f: dict[str, Any]) -> tuple[list[str], str | None]:
     projects = f.get("grant_projects") or []
     pl_total, s_nr = f.get("pl_grant_total_yuan"), f.get("S_nr_yuan")
-    lines = ["", "### 补助结构", ""]
-    if not projects:
-        lines.append("附注未单列项目明细。")
-        return lines
-    lines += ["| 项目 | 金额（万元） | 页码 |", "| --- | ---: | --- |"]
+    rows: list[str] = []
+    note = None
     for g in projects:
-        lines.append(
-            f"| {g.get('name','')} | {_w(g.get('amount_yuan'))} | {_page_str(g.get('page'))} |"
+        rows.append(
+            f"| {g.get('name','')} | {_w(g.get('amount_yuan'))} 万元 | {_page_str(g.get('page'))} |"
         )
     ref_total = pl_total if pl_total is not None else s_nr
-    if ref_total is not None:
+    if projects and ref_total is not None:
         try:
             disp_sum = sum(
                 wan_round(yuan_to_wan(float(g.get("amount_yuan") or 0.0)))
@@ -367,11 +364,8 @@ def _project_block(f: dict[str, Any]) -> list[str]:
         except (TypeError, ValueError):
             diff = 0.0
         if abs(diff) >= 0.05:
-            lines += [
-                "",
-                f"*注：项目行展示值之和与合计存在 {abs(diff):,.1f} 万元差异，系展示值四舍五入造成。*",
-            ]
-    return lines
+            note = f"*注：项目行展示值之和与合计存在 {abs(diff):,.1f} 万元差异，系展示值四舍五入造成。*"
+    return rows, note
 
 
 def _policy_brief(text: str, *, limit: int = 180) -> str:
@@ -425,49 +419,42 @@ def _to_markdown(p: dict[str, Any]) -> str:
         "",
         "## 政府补助审查",
         "",
-        "### 核心调整指标",
-        "",
-        "| 指标 | 万元 | 页码 |",
+        "| 项目 | 数值 | 口径 |",
         "| --- | ---: | --- |",
-        f"| 非经常性补助 $S_{{\\mathrm{{nr}}}}$ | {_w(f.get('S_nr_yuan'))} | {_page_str(f.get('S_nr_page'))} |",
+        f"| 非经常性补助 $S_{{\\mathrm{{nr}}}}$ | {_w(f.get('S_nr_yuan'))} 万元 | 核心还原；{_page_str(f.get('S_nr_page'))} |",
     ]
     if isinstance(r, dict):
         lines += [
-            "",
-            "### 影响指标",
-            "",
-            "| 指标 | 值 | 系统解读 |",
-            "| --- | ---: | --- |",
-            f"| 非经常性补助 / 利润 $D_{{S}}$ | {_pct(r.get('D_S'))} | {meaning.get('D_S', '')} |",
-            f"| 非经常性补助 / 收入 $D_{{S}}^{{R}}$ | {_pct(r.get('D_S_R'))} | {meaning.get('D_S_R', '')} |",
-            "",
-            "系统解读的高低区间由本作品固定规则给出，仅供阅读，不构成评级。",
+            f"| 非经常性补助 / 利润 $D_{{S}}$ | {_pct(r.get('D_S'))} | 核心还原 |",
+            f"| 非经常性补助 / 收入 $D_{{S}}^{{R}}$ | {_pct(r.get('D_S_R'))} | 核心还原 |",
         ]
-    lines += _project_block(f)
-
+    proj_rows, proj_note = _project_rows(f)
+    lines += proj_rows
     deferred_amt, deferred_note = _deferred_structure(f)
     pl_total, pl_page = f.get("pl_grant_total_yuan"), f.get("pl_grant_page")
-    pl_page_s = f"（{_page_str(pl_page)}）" if pl_page not in {None, "", "—"} else ""
-
+    if show_contrast:
+        lines += [
+            f"| 计入当期损益的政府补助 | {_w(pl_total)} 万元 | 敏感性对照；{_page_str(pl_page)} |",
+            f"| 计入损益补助 / 利润 | {_pct(r.get('D_pl'))} | 敏感性对照 |",
+            f"| 当年递延转入 / 利润 | {_pct(r.get('D_def'))} | 敏感性对照 |",
+        ]
+    elif pl_total is not None:
+        lines.append(
+            f"| 计入当期损益的政府补助 | {_w(pl_total)} 万元 | 与非经常接近；{_page_str(pl_page)} |"
+        )
+    if proj_note:
+        lines += ["", proj_note]
     if show_contrast:
         lines += [
             "",
-            "### 敏感性对照（不改变核心还原）",
-            "",
-            "| 指标 | 值 | 系统解读 |",
-            "| --- | ---: | --- |",
-            f"| 计入当期损益的政府补助 | {_w(pl_total)} 万元{pl_page_s} | 宽口径观察，不计入 $P^{{\\ast}}$ |",
-            f"| 计入损益补助 / 利润 | {_pct(r.get('D_pl'))} | {meaning.get('D_pl', '')} |",
-            f"| 当年递延转入 / 利润 | {_pct(r.get('D_def'))} | {meaning.get('D_def', '')} |",
-            f"| 对照利润（同一套 $C$、$A$，扣除项改为计入损益补助） | {_w(r.get('P_star_pl'))} 万元 | {meaning.get('P_star_pl', '')} |",
-        ]
-    elif pl_total is not None:
-        lines += [
-            "",
-            f"计入损益补助合计 {_w(pl_total)} 万元{pl_page_s}，与非经常口径接近或占利润不高，不展开对照表。",
+            (
+                f"对照利润 {_w(r.get('P_star_pl'))} 万元"
+                f"（同一套 $C$、$A$，扣除项改为计入损益补助）；"
+                "仅用于敏感性分析，不改变核心还原。"
+            ),
         ]
 
-    lines += ["", "### 其他备查", ""]
+    lines += ["", "其他备查："]
     dline = f"- 递延转入：{_w(deferred_amt)} 万元"
     if deferred_note and deferred_note != "—":
         dline += f"（{deferred_note}）"
@@ -497,29 +484,27 @@ def _to_markdown(p: dict[str, Any]) -> str:
         "",
         "## 研发资本化审查",
         "",
-        "### 核心调整指标",
-        "",
-        "| 指标 | 抽取值（万元） | 采信值（万元） | 状态 | 页码 |",
-        "| --- | ---: | ---: | --- | --- |",
-        f"| 本期资本化研发 $C$ | {_w(f.get('C_yuan'))} | {_w(f.get('C_yuan'))} | — | {_page_str(f.get('C_page'))} |",
-        f"| 摊销 $A$ | {_w(f.get('A_yuan'))} | {_w(a_applied)} | {a_note} | {_page_str(f.get('A_page'))} |",
+        "| 项目 | 数值 | 页码/状态 |",
+        "| --- | ---: | --- |",
+        f"| 本期资本化研发 $C$ | {_w(f.get('C_yuan'))} 万元 | {_page_str(f.get('C_page'))} |",
     ]
     if isinstance(r, dict):
-        lines += [
-            "",
-            "### 影响指标",
-            "",
-            "| 指标 | 值 | 系统解读 |",
-            "| --- | ---: | --- |",
-            f"| 本期资本化研发 / 研发投入 $\\kappa$ | {_pct(r.get('kappa'))} | {meaning.get('kappa', '')} |",
-            f"| 研发投入强度 $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} | {meaning.get('rho_star', '')} |",
-        ]
+        lines.append(
+            f"| 资本化研发 / 研发投入 $\\kappa$ | {_pct(r.get('kappa'))} | — |"
+        )
+    lines.append(
+        f"| 摊销 $A$ | 抽取 {_w(f.get('A_yuan'))} 万元 / 计入还原 {_w(a_applied)} 万元 | {a_note}；{_page_str(f.get('A_page'))} |"
+    )
+    if isinstance(r, dict):
+        lines.append(
+            f"| 研发投入强度 $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} | — |"
+        )
     if not a_accepted and f.get("A_yuan") is not None:
         lines += [
             "",
             (
                 f"> 抽出摊销 {_w(f.get('A_yuan'))} 万元未采信，不加入还原；"
-                "「抽出」列保留原值便于回查，还原按不加回摊销计算。"
+                "抽取列保留原值便于回查。"
             ),
         ]
 
