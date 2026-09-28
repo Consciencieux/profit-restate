@@ -496,14 +496,14 @@ def _to_markdown(p: dict[str, Any]) -> str:
         ]
 
     policy = str(f.get("policy_text") or "").strip()
-    lines += ["", "### 资本化依据", ""]
     if policy:
+        lines += ["", "### 资本化依据", ""]
         note = _page_note(f.get("policy_page"))
         if note:
             lines.append(note)
         lines.append(policy)
     else:
-        lines.append("无")
+        lines += ["", "### 资本化依据：无", ""]
 
     lines += ["", "## 综合调整结果", ""]
     if isinstance(r, dict) and r.get("P_star") is not None:
@@ -543,16 +543,16 @@ def _to_markdown(p: dict[str, Any]) -> str:
             lines.append(f"- **{item_name(item)}**：{_norm_pages(item_detail(item))}")
         lines.append("")
 
-    lines += ["", "## 年报中的问询回复", ""]
     inquiry = f.get("inquiry_text")
     if _inquiry_empty(inquiry):
-        lines.append("无")
+        lines += ["", "## 年报中的问询回复：无", ""]
     else:
+        lines += ["", "## 年报中的问询回复", ""]
         note = _page_note(f.get("inquiry_page"))
         if note:
             lines.append(note)
         lines.append(_norm_pages(inquiry))
-
+        lines.append("")
     lines += ["", "", "## 事实出处", ""]
     evidence = _evidence_lines(f, cites)
     if not evidence:
