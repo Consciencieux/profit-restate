@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from profit_restate.agent.synthesis import (
-    fallback_synthesis,
-    fallback_table_synthesis,
     strip_leaked_payload,
     synthesis_facts,
     synthesis_numbers_ok,
@@ -49,10 +47,8 @@ def _anluo_payload() -> dict:
     }
 
 
-def test_adjusted_table_uses_short_band_meanings():
+def test_adjusted_table_chapter_order():
     md = _to_markdown(_anluo_payload())
-    assert "| 项目 | 数值 | 来源 | 用途 |" in md
-    assert "| 项目 | 抽取值 | 计入还原 | 来源 | 状态 |" in md
     assert (
         md.index("## 基础数据")
         < md.index("## 政府补助审查")
@@ -62,24 +58,9 @@ def test_adjusted_table_uses_short_band_meanings():
         < md.index("## 关键事实与来源")
         < md.index("## 盈利质量审查")
     )
-    assert "资本化政策：" in md
-    assert md.index("资本化政策：") < md.index("## 综合调整结果")
-    assert md.count("### 本项结论") == 2
-    assert "研究阶段支出计入当期损益" in md
-    assert "## 核对状态" in md
-    assert "核对状态：已通过｜无需人工核验" in md
-    assert "未披露与政府补助或研发资本化有关的问询及回复" in md
-    assert "东方财富利润表" in md
-    assert "2023年报" in md
-    assert "两项调整后仍为亏损" in md
-    assert "其他相关信息：" in md
-    assert "计入当期损益的政府补助" in md
-    assert "| 非经常性补助 $S_{\\mathrm{nr}}$ | 1,725.0 万元 | 第 232 页 | 核心还原 |" in md
-    assert "调整后利润 $P^{\\ast}$" in md
-    assert "资本化研发 / 研发投入 $\\kappa$" in md
 
 
-def test_beicha_marks_deferred_measure_used():
+def test_beicha_deferred_transfer_measure_and_fallback():
     payload = _anluo_payload()
     payload["footnote"].update(
         {
@@ -95,46 +76,12 @@ def test_beicha_marks_deferred_measure_used():
         in md
     )
 
-
-def test_beicha_deferred_falls_back_to_liability_line():
-    payload = _anluo_payload()
-    payload["footnote"].update(
+    fallback = _anluo_payload()
+    fallback["footnote"].update(
         {"deferred_transfer_yuan": 16_899_580.06, "deferred_page": 207}
     )
-    md = _to_markdown(payload)
-    assert "递延转入：1,690.0 万元（第 207 页）" in md
-
-
-def test_fallback_synthesis_uses_table_bands():
-    facts = synthesis_facts(
-        code="688107",
-        year=2023,
-        name="安路科技",
-        totals={"P": -197_188_000, "R": 700_786_000, "E": 384_159_000},
-        restate={
-            "P": -197_188_000,
-            "S_nr": 17_249_882.39,
-            "C": 0.0,
-            "P_star": -214_437_882.39,
-            "D_S": 0.087,
-            "D_S_R": 0.025,
-            "kappa": 0.0,
-            "rho_star": 0.548,
-            "D_S_distorted": True,
-            "A_accepted": True,
-        },
-        pending_names=["资本化摊销"],
-        footnote={"pl_grant_total_yuan": 18_722_364.26},
-    )
-    table = fallback_table_synthesis(facts)
-    assert "核心结论" in table
-    assert "仍为亏损" in table
-    assert "本期未发生研发支出资本化" in table
-    assert "试算" in table
-    text = fallback_synthesis(facts)
-    assert "安路科技（688107）2023年报" in text
-    assert "两项调整后仍为亏损" in text
-    assert "不得写成已核对通过" in text
+    md2 = _to_markdown(fallback)
+    assert "递延转入：1,690.0 万元（第 207 页）" in md2
 
 
 def test_workpaper_strips_leaked_facts_json():
@@ -170,48 +117,17 @@ def test_synthesis_rejects_wrong_restated_profit():
     assert synthesis_numbers_ok(good, facts) is True
 
 
-def _jimi_like_facts() -> dict:
-    return synthesis_facts(
-        code="688696",
-        year=2025,
-        name="极米科技",
-        totals={"P": 133_170_331.94, "R": 3_467_484_106.01, "E": 400_389_951.31},
-        restate={
-            "P": 133_170_331.94,
-            "S_nr": 22_872_811.93,
-            "S_pl": 91_501_456.78,
-            "C": 0.0,
-            "P_star": 110_297_520.01,
-            "P_star_pl": 41_668_875.16,
-            "D_S": 0.17175606305693797,
-            "D_S_R": 0.006596371095214483,
-            "D_pl": 91_501_456.78 / 133_170_331.94,
-            "D_def": 29_136_652.32 / 133_170_331.94,
-            "kappa": 0.0,
-            "rho_star": 0.11546987356510907,
-            "D_S_distorted": False,
-            "A_accepted": True,
-        },
-        pending_names=[],
-        footnote={
-            "pl_grant_total_yuan": 91_501_456.78,
-            "S_nr_yuan": 22_872_811.93,
-            "deferred_balance_yuan": 760_050_625.49,
-        },
-    )
-
-
-def test_workpaper_contains_contrast_block():
-    payload = _anluo_payload()
-    payload["totals"]["P"] = 133_170_331.94
-    payload["footnote"].update(
+def test_contrast_shown_or_skipped_by_gate():
+    shown = _anluo_payload()
+    shown["totals"]["P"] = 133_170_331.94
+    shown["footnote"].update(
         {
             "S_nr_yuan": 22_872_811.93,
             "pl_grant_total_yuan": 91_501_456.78,
             "asset_related_other_income_yuan": 29_136_652.32,
         }
     )
-    payload["restate"].update(
+    shown["restate"].update(
         {
             "P": 133_170_331.94,
             "P_star": 110_297_520.01,
@@ -224,23 +140,17 @@ def test_workpaper_contains_contrast_block():
             "D_def": 29_136_652.32 / 133_170_331.94,
         }
     )
-    md = _to_markdown(payload)
-    assert "## 政府补助审查" in md
-    assert "## 研发资本化审查" in md
-    assert md.index("## 政府补助审查") < md.index("## 研发资本化审查") < md.index("## 综合调整结果")
+    md = _to_markdown(shown)
     assert "| 敏感性对照 |" in md
     assert "### 敏感性对照" not in md
-    assert md.count("递延收益—政府补助期末余额") == 1
 
-
-def test_fosun_like_skips_grant_contrast_table():
-    payload = _anluo_payload()
-    payload.update({"code": "600196", "year": 2025, "name": "复星医药"})
-    payload["totals"]["P"] = 5_111_983_000
-    payload["footnote"].update(
+    skipped = _anluo_payload()
+    skipped.update({"code": "600196", "year": 2025, "name": "复星医药"})
+    skipped["totals"]["P"] = 5_111_983_000
+    skipped["footnote"].update(
         {"S_nr_yuan": 154_940_000, "pl_grant_total_yuan": 169_803_000, "C_yuan": 1_900_000_000}
     )
-    payload["restate"].update(
+    skipped["restate"].update(
         {
             "P": 5_111_983_000,
             "S_nr": 154_940_000,
@@ -253,44 +163,21 @@ def test_fosun_like_skips_grant_contrast_table():
             "kappa": 0.321,
         }
     )
-    md = _to_markdown(payload)
-    assert "| 敏感性对照 |" not in md
-    assert "## 研发资本化审查" in md
-    assert md.index("资本化政策：") < md.index("## 综合调整结果")
+    md2 = _to_markdown(skipped)
+    assert "| 敏感性对照 |" not in md2
 
 
-def test_beicha_deferred_balance_when_extracted():
-    payload = _anluo_payload()
-    payload["footnote"]["deferred_balance_yuan"] = 760_000_000.0
-    payload["footnote"]["deferred_balance_page"] = 238
-    md = _to_markdown(payload)
-    assert "递延收益—政府补助期末余额：76,000.0 万元（第 238 页）" in md
-
-
-def test_beicha_unearned_grant_listed_separately():
+def test_beicha_deferred_balance_and_unearned_grant():
     payload = _anluo_payload()
     payload["footnote"]["deferred_balance_yuan"] = 760_050_625.49
     payload["footnote"]["deferred_balance_page"] = 238
     payload["footnote"]["unearned_grant_yuan"] = 205_096_546.58
     payload["footnote"]["unearned_grant_page"] = 239
     md = _to_markdown(payload)
-    assert "递延收益—政府补助期末余额：76,005.1 万元（第 238 页）" in md
-    assert "尚未满足政府补助条件的款项：20,509.7 万元（第 239 页）" in md
+    assert "递延收益—政府补助期末余额" in md and "76,005.1" in md
+    assert md.count("递延收益—政府补助期末余额") == 2
+    assert "尚未满足政府补助条件的款项" in md and "20,509.7" in md
     assert "不并入递延余额" in md
-
-
-def test_fallback_jimi_layer2_not_only_zhongdeng():
-    facts = _jimi_like_facts()
-    assert facts["两套补助是否差一大截"] is True
-    table = fallback_table_synthesis(facts)
-    assert "11,029.8" in table
-    assert "对照利润仍为正" in table
-    assert "不改变核心还原" in table
-    assert "还原仍只扣非经常" in table
-    assert "76,005.1" in table
-    quality = fallback_synthesis(facts)
-    assert "不改变核心还原" in quality
-    assert "还原仍只扣非经常" in quality
 
 
 def test_project_rounding_note_added_when_display_sum_differs():

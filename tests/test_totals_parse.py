@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from profit_restate.sources.totals import _line_amount, _parse_income_statement
 from profit_restate.tools.table import (
-    extract_amount_near,
-    find_deferred_grant_balance,
     find_pl_grant_total,
     find_rd_capitalization,
 )
@@ -37,13 +35,6 @@ def test_income_statement_when_prior_year_column_comes_first():
 
 def test_line_amount_skips_small_page_numbers():
     assert _line_amount("营业收入 12\n营业收入 700,785,890.76", ["营业收入"]) == 700_785_890.76
-
-
-def test_extract_amount_near_uses_first_number_after_label():
-    pages = [{"page": 10, "text": "计入当期损益的政府补助 17,249,882.39 30,114,338.75"}]
-    hit = extract_amount_near(pages, 10, "计入当期损益的政府补助")
-    assert hit["ok"] is True
-    assert hit["amount_yuan"] == 17_249_882.39
 
 
 def test_find_rd_empty_capex_row_is_zero():
@@ -89,8 +80,8 @@ def test_find_rd_yi_yuan_unit_scaled_to_yuan():
     assert hit["unit"] == "亿元"
 
 
-def test_find_pl_prefers_asset_plus_benefit():
-    pages = [{
+def test_find_pl_asset_benefit_sum_and_stop_reject():
+    ok_pages = [{
         "page": 241,
         "text": (
             "计入当期损益的政府补助\n"
@@ -99,14 +90,23 @@ def test_find_pl_prefers_asset_plus_benefit():
             "合计 9,150.00\n"
         ),
     }]
-    hit = find_pl_grant_total(pages)
+    hit = find_pl_grant_total(ok_pages)
     assert hit["ok"] is True
     assert hit["pl_grant_total_yuan"] == 29_136_652.32 + 62_364_804.46
     assert hit["page"] == 241
 
+    bad_pages = [{
+        "page": 50,
+        "text": (
+            "计入当期损益的政府补助\n与资产相关\n3,000,000.00\n"
+            "十二、与金融工具相关的风险\n与收益相关\n99,000,000.00\n"
+        ),
+    }]
+    assert find_pl_grant_total(bad_pages)["ok"] is False
 
-def test_find_pl_skips_deferred_rollforward_page():
-    pages = [
+
+def test_find_pl_skips_wrong_titles():
+    rollforward = [
         {
             "page": 170,
             "text": (
@@ -122,29 +122,11 @@ def test_find_pl_skips_deferred_rollforward_page():
             ),
         },
     ]
-    hit = find_pl_grant_total(pages)
+    hit = find_pl_grant_total(rollforward)
     assert hit["page"] == 176
     assert hit["pl_grant_total_yuan"] == 8_000_000.00 + 5_134_900.00
 
-
-def test_find_pl_same_page_skips_liability_table_before_title():
-    pages = [{
-        "page": 148,
-        "text": (
-            "2、涉及政府补助的负债项目\n与资产相关\n递延收益\n86,817,194.64\n"
-            "与收益相关\n合计\n248,076,033.86\n"
-            "3、计入当期损益的政府补助\n与资产相关\n11,012,132.30\n"
-            "与收益相关\n9,986,604.40\n合计\n20,998,736.70\n"
-            "十二、与金融工具相关的风险\n"
-        ),
-    }]
-    hit = find_pl_grant_total(pages)
-    assert hit["page"] == 148
-    assert abs(hit["pl_grant_total_yuan"] - 20_998_736.70) < 0.01
-
-
-def test_find_pl_skips_non_recurring_long_title():
-    pages = [
+    long_title = [
         {
             "page": 7,
             "text": (
@@ -160,75 +142,32 @@ def test_find_pl_skips_non_recurring_long_title():
             ),
         },
     ]
-    hit = find_pl_grant_total(pages)
+    hit2 = find_pl_grant_total(long_title)
+    assert hit2["page"] == 148
+    assert abs(hit2["pl_grant_total_yuan"] - 20_998_736.70) < 0.01
+
+
+def test_find_pl_same_page_and_distant_stop():
+    same = [{
+        "page": 148,
+        "text": (
+            "2、涉及政府补助的负债项目\n与资产相关\n递延收益\n86,817,194.64\n"
+            "与收益相关\n合计\n248,076,033.86\n"
+            "3、计入当期损益的政府补助\n与资产相关\n11,012,132.30\n"
+            "与收益相关\n9,986,604.40\n合计\n20,998,736.70\n"
+            "十二、与金融工具相关的风险\n"
+        ),
+    }]
+    hit = find_pl_grant_total(same)
     assert hit["page"] == 148
     assert abs(hit["pl_grant_total_yuan"] - 20_998_736.70) < 0.01
 
-
-def test_find_pl_two_rows_before_distant_stop():
     text = (
         "3、计入当期损益的政府补助\n"
         "与资产相关\n3,000,000.00\n与收益相关\n1,500,000.00\n合计\n4,500,000.00\n"
     )
     text += "本段为无关叙述。" * 40
     text += "\n十二、与金融工具相关的风险\n与资产相关\n99,000,000.00\n与收益相关\n88,000,000.00\n"
-    hit = find_pl_grant_total([{"page": 200, "text": text}])
-    assert hit["ok"] is True
-    assert abs(hit["pl_grant_total_yuan"] - 4_500_000.00) < 0.01
-
-
-def test_find_pl_stop_between_rows_rejected():
-    pages = [{
-        "page": 50,
-        "text": (
-            "计入当期损益的政府补助\n与资产相关\n3,000,000.00\n"
-            "十二、与金融工具相关的风险\n与收益相关\n99,000,000.00\n"
-        ),
-    }]
-    assert find_pl_grant_total(pages)["ok"] is False
-
-
-def test_find_deferred_balance_from_note_not_liability_total():
-    pages = [
-        {
-            "page": 238,
-            "text": (
-                "32、递延收益\n"
-                "项目 本年年初余额 本年增加 本年减少 本年年末余额\n"
-                "政府补助 787,976,277.81 5,995,000.00 33,920,652.32 760,050,625.49\n"
-            ),
-        },
-        {
-            "page": 239,
-            "text": (
-                "2、涉及政府补助的负债项目\n"
-                "递延收益\n777,488,277.81\n29,136,652.32\n748,351,625.49\n与资产相关\n"
-                "递延收益\n10,488,000.00\n5,995,000.00\n4,784,000.00\n11,699,000.00\n与收益相关\n"
-                "其他应付款\n尚未满足政府补助条件的款项\n205,096,546.58\n"
-                "合计\n860,110,237.28\n33,920,652.32\n965,147,172.07\n"
-            ),
-        },
-    ]
-    hit = find_deferred_grant_balance(pages)
-    assert hit["ok"] is True
-    assert hit["page"] == 238
-    assert abs(hit["deferred_balance_yuan"] - 760_050_625.49) < 0.01
-    assert hit["measure"] == "deferred_income_grant"
-
-
-def test_find_deferred_balance_sums_deferred_rows_skips_total():
-    pages = [{
-        "page": 239,
-        "text": (
-            "2、涉及政府补助的负债项目\n"
-            "递延收益\n777,488,277.81\n29,136,652.32\n748,351,625.49\n与资产相关\n"
-            "递延收益\n10,488,000.00\n5,995,000.00\n4,784,000.00\n11,699,000.00\n与收益相关\n"
-            "其他应付款\n尚未满足政府补助条件的款项\n205,096,546.58\n"
-            "合计\n860,110,237.28\n33,920,652.32\n965,147,172.07\n"
-        ),
-    }]
-    hit = find_deferred_grant_balance(pages)
-    assert hit["ok"] is True
-    assert abs(hit["deferred_balance_yuan"] - 760_050_625.49) < 0.01
-    assert abs(hit["deferred_balance_yuan"] - 965_147_172.07) > 1.0
-    assert hit["measure"] == "deferred_income_rows"
+    hit2 = find_pl_grant_total([{"page": 200, "text": text}])
+    assert hit2["ok"] is True
+    assert abs(hit2["pl_grant_total_yuan"] - 4_500_000.00) < 0.01

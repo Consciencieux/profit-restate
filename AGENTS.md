@@ -25,7 +25,7 @@
 | 改动 | 同步 |
 | --- | --- |
 | 公式 / $D_S$ 规则 | 主张→方案书；运行→`profit_restate/restate.py` + 测试；再同步 docs |
-| 本项结论 / 文末审查（实现） | `profit_restate/judgment.py` + `profit_restate/agent/synthesis.py` + `docs/engineering/architecture.md` |
+| 本项结论 / 文末审查（实现） | `profit_restate/judgment/` + `profit_restate/agent/synthesis.py` + `docs/engineering/architecture.md` |
 | 金标准断言 | `tests/` + 方案书案例节 |
 | 模块边界 / 网页实现 / 核对实现 | `docs/engineering/architecture.md` 等 |
 | 仓库目录树 / 路径布局 | `docs/engineering/layout.md` |

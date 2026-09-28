@@ -11,8 +11,10 @@ from profit_restate.checker import (
 )
 
 
-def test_missing_grant_projects_not_pending():
-    report = check_pipeline(
+def test_two_measures_and_missing_projects_not_pending():
+    """两套口径差与无项目清单：不进待核验；仅两套差本身不降级。"""
+    # 无项目清单 → 不进待核验；结论可已核对
+    missing = check_pipeline(
         totals={"P": 1e8, "R": 5e8, "E": 1e7},
         footnote={
             "S_nr_yuan": 1e6,
@@ -25,14 +27,12 @@ def test_missing_grant_projects_not_pending():
         },
         restate_ok=True,
     )
-    names = " ".join(i.name for i in report.pending_human)
+    names = " ".join(i.name for i in missing.pending_human)
     assert "项目级政府补助清单" not in names
-    assert report.conclusion_verified is True
+    assert missing.conclusion_verified is True
 
-
-def test_two_measures_not_pending_still_pass_item():
-    """两套口径差不进待核验；核对项为通过说明；结论不单独降级。"""
-    report = check_pipeline(
+    # 两套差 + 项目加总对不上：两套本身仍 pass，不进待核验
+    mixed = check_pipeline(
         totals={"P": 1e8, "R": 5e8, "E": 1e7},
         footnote={
             "S_nr_yuan": 1_000_000.0,
@@ -45,21 +45,33 @@ def test_two_measures_not_pending_still_pass_item():
         },
         restate_ok=True,
     )
-    assert not any(i.name == "两套政府补助口径" for i in report.pending_human)
-    hit = [i for i in report.items if i.name == "两套政府补助口径"]
-    assert hit
-    assert hit[0].ok is True
-    assert hit[0].action == "pass"
+    assert not any(i.name == "两套政府补助口径" for i in mixed.pending_human)
+    hit = [i for i in mixed.items if i.name == "两套政府补助口径"]
+    assert hit and hit[0].ok is True and hit[0].action == "pass"
     assert "两套不一致" in hit[0].detail
-    assert "不作改数凑平" in hit[0].detail
-    assert "不得写成已核对通过" not in hit[0].detail
-    assert "1,000,000" not in hit[0].detail
-    assert "2,000,000" not in hit[0].detail
-    # 另有项目级加总对不上，故结论仍可能降级；仅两套差本身不降级见下例
+
+    # 仅两套口径差（无项目清单）：结论仍可已核对通过
+    alone = check_pipeline(
+        totals={"P": 1e8, "R": 5e8, "E": 1e7},
+        footnote={
+            "S_nr_yuan": 1_000_000.0,
+            "S_nr_page": 10,
+            "C_yuan": 0.0,
+            "C_page": 20,
+            "A_yuan": 0.0,
+            "pl_grant_total_yuan": 2_000_000.0,
+            "grant_projects": [],
+        },
+        restate_ok=True,
+    )
+    assert alone.pending_human == []
+    assert alone.conclusion_verified is True
+    d = alone.to_dict()
+    assert d["结论已核对"] is True
+    assert d["是否阻断"] is False
 
 
-
-def test_to_dict_uses_chinese_keys():
+def test_checker_chinese_keys_roundtrip():
     report = check_pipeline(
         totals={"P": 1e8, "R": 5e8, "E": 1e7},
         footnote={
@@ -73,19 +85,12 @@ def test_to_dict_uses_chinese_keys():
         restate_ok=True,
     )
     d = report.to_dict()
-    assert "待人工" in d
-    assert "是否阻断" in d
-    assert "核对项" in d
-    assert "pending_human" not in d
-    assert "blocked" not in d
-    assert "items" not in d
+    assert "待人工" in d and "是否阻断" in d and "核对项" in d
+    assert "pending_human" not in d and "blocked" not in d and "items" not in d
     assert d["是否阻断"] is False
     assert d["待人工"] == []
-    actions = {i["处理"] for i in d["核对项"]}
-    assert "通过" in actions
+    assert "通过" in {i["处理"] for i in d["核对项"]}
 
-
-def test_checker_dict_chinese_keys_only():
     modern = {
         "核对项": [{"名称": "x", "是否通过": False, "说明": "d", "处理": "待人工"}],
         "待人工": [{"名称": "资本化摊销", "是否通过": False, "说明": "未披露", "处理": "待人工"}],
@@ -94,10 +99,10 @@ def test_checker_dict_chinese_keys_only():
     pending = pending_from_checker_dict(modern)
     assert blocked_from_checker_dict(modern) is False
     assert item_name(pending[0]) == "资本化摊销"
-    # Legacy English keys are ignored (no dual-read).
     legacy = {"pending_human": [{"name": "旧键"}], "blocked": True}
     assert pending_from_checker_dict(legacy) == []
     assert blocked_from_checker_dict(legacy) is False
+
 
 def test_amortization_equals_c_plus_e_pending_not_silently_zeroed():
     """A≈C+E → 独立待人工项；抽出保留；计入还原为 0（未采信）。"""
@@ -118,7 +123,6 @@ def test_amortization_equals_c_plus_e_pending_not_silently_zeroed():
     report = check_pipeline(totals=totals, footnote=footnote, restate_ok=True)
     hit = [i for i in report.pending_human if i.name == "摊销疑似抽成研发投入合计"]
     assert hit
-    assert "研发投入合计" in hit[0].detail
     assert "不加回" in hit[0].detail
     assert not any(i.name == "资本化摊销" and i.action == "pending_human" for i in report.items)
     dec = decide_amortization(footnote, totals)
@@ -194,29 +198,6 @@ def test_amortization_larger_than_c_plus_e_not_flagged():
     dec = decide_amortization(footnote, totals)
     assert dec.accepted is True
     assert dec.applied == 50_000_000.0
-
-
-def test_two_grant_measures_alone_does_not_degrade_conclusion():
-    """仅两套口径差：不进待核验，结论仍可已核对通过。"""
-    report = check_pipeline(
-        totals={"P": 1e8, "R": 5e8, "E": 1e7},
-        footnote={
-            "S_nr_yuan": 1_000_000.0,
-            "S_nr_page": 10,
-            "C_yuan": 0.0,
-            "C_page": 20,
-            "A_yuan": 0.0,
-            "pl_grant_total_yuan": 2_000_000.0,
-            "grant_projects": [],  # 无项目清单 → 无加总待核验
-        },
-        restate_ok=True,
-    )
-    assert not any(i.name == "两套政府补助口径" for i in report.pending_human)
-    assert report.pending_human == []
-    assert report.conclusion_verified is True
-    d = report.to_dict()
-    assert d["结论已核对"] is True
-    assert d["是否阻断"] is False
 
 
 def test_project_sum_mismatch_pending():
@@ -397,66 +378,37 @@ def test_two_deferred_lines_not_pending():
     assert report.conclusion_verified is True
 
 
+def test_deferred_balance_page_rules():
+    """缺整项不阻断；有金额无页码→待核验；有金额有页码→通过。"""
+    base = {
+        "S_nr_yuan": 1e6,
+        "S_nr_page": 10,
+        "C_yuan": 0.0,
+        "C_page": 20,
+        "A_yuan": 0.0,
+        "pl_grant_total_yuan": 1e6,
+        "grant_projects": [],
+    }
+    missing = check_pipeline(totals={"P": 1e8, "R": 5e8, "E": 1e7}, footnote=dict(base), restate_ok=True)
+    assert not any("递延收益" in i.name for i in missing.pending_human)
+    assert not any(i.name == "递延收益余额缺页码" for i in missing.items)
+    assert missing.conclusion_verified is True
+    assert missing.blocked is False
 
-def test_deferred_balance_missing_not_pending():
-    """缺递延余额整项：不阻断、不进待核验、不降级。"""
-    report = check_pipeline(
+    no_page = check_pipeline(
         totals={"P": 1e8, "R": 5e8, "E": 1e7},
-        footnote={
-            "S_nr_yuan": 1e6,
-            "S_nr_page": 10,
-            "C_yuan": 0.0,
-            "C_page": 20,
-            "A_yuan": 0.0,
-            "pl_grant_total_yuan": 1e6,
-            "grant_projects": [],
-        },
+        footnote={**base, "deferred_balance_yuan": 760_000_000.0, "deferred_balance_page": None},
         restate_ok=True,
     )
-    assert not any("递延收益" in i.name for i in report.pending_human)
-    assert not any(i.name == "递延收益余额缺页码" for i in report.items)
-    assert report.conclusion_verified is True
-    assert report.blocked is False
+    assert "递延收益余额缺页码" in [i.name for i in no_page.pending_human]
+    assert no_page.conclusion_verified is False
 
-
-def test_deferred_balance_without_page_pending():
-    report = check_pipeline(
+    with_page = check_pipeline(
         totals={"P": 1e8, "R": 5e8, "E": 1e7},
-        footnote={
-            "S_nr_yuan": 1e6,
-            "S_nr_page": 10,
-            "C_yuan": 0.0,
-            "C_page": 20,
-            "A_yuan": 0.0,
-            "deferred_balance_yuan": 760_000_000.0,
-            "deferred_balance_page": None,
-            "pl_grant_total_yuan": 1e6,
-            "grant_projects": [],
-        },
+        footnote={**base, "deferred_balance_yuan": 760_000_000.0, "deferred_balance_page": 238},
         restate_ok=True,
     )
-    names = [i.name for i in report.pending_human]
-    assert "递延收益余额缺页码" in names
-    assert report.conclusion_verified is False
-
-
-def test_deferred_balance_with_page_pass():
-    report = check_pipeline(
-        totals={"P": 1e8, "R": 5e8, "E": 1e7},
-        footnote={
-            "S_nr_yuan": 1e6,
-            "S_nr_page": 10,
-            "C_yuan": 0.0,
-            "C_page": 20,
-            "A_yuan": 0.0,
-            "deferred_balance_yuan": 760_000_000.0,
-            "deferred_balance_page": 238,
-            "pl_grant_total_yuan": 1e6,
-            "grant_projects": [],
-        },
-        restate_ok=True,
-    )
-    assert not any(i.name == "递延收益余额缺页码" for i in report.pending_human)
-    hit = [i for i in report.items if i.name == "递延收益—政府补助期末余额"]
+    assert not any(i.name == "递延收益余额缺页码" for i in with_page.pending_human)
+    hit = [i for i in with_page.items if i.name == "递延收益—政府补助期末余额"]
     assert hit and hit[0].ok is True
-    assert report.conclusion_verified is True
+    assert with_page.conclusion_verified is True

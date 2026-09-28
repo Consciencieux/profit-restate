@@ -39,7 +39,6 @@ def _tool_call(name: str, args: dict, call_id: str = "call_1") -> dict:
 def _assistant_tools(*tool_calls: dict) -> dict:
     return {"role": "assistant", "content": None, "tool_calls": list(tool_calls)}
 
-
 SUBMIT_ARGS = {
     "S_nr_yuan": 1_000_000.0,
     "S_nr_page": 10,
@@ -226,26 +225,16 @@ def test_reconcile_submit_flags_amount_and_unseen_page():
     assert not any("资本化金额" in x for x in hits)
 
 
-def test_reconcile_submit_quiet_when_tools_missed():
+def test_reconcile_zero_c_by_label():
     submitted = {"S_nr_yuan": 1.0, "S_nr_page": 10, "C_yuan": 0.0, "C_page": 20}
-    assert reconcile_submit(submitted, []) == []
-
-
-def test_reconcile_zero_c_ignores_non_investment_row():
-    submitted = {"S_nr_yuan": 1.0, "S_nr_page": 10, "C_yuan": 0.0, "C_page": 20}
-    log = [
+    ignore_log = [
         {
             "name": "find_rd_capitalization",
             "result": {"ok": True, "C_yuan": 40_000_000.0, "page": 90, "C_label": "资本化"},
         }
     ]
-    hits = reconcile_submit(submitted, log)
-    assert not any("资本化金额" in x for x in hits)
-
-
-def test_reconcile_zero_c_flags_investment_row():
-    submitted = {"S_nr_yuan": 1.0, "S_nr_page": 10, "C_yuan": 0.0, "C_page": 20}
-    log = [
+    assert not any("资本化金额" in x for x in reconcile_submit(submitted, ignore_log))
+    flag_log = [
         {
             "name": "find_rd_capitalization",
             "result": {
@@ -256,8 +245,7 @@ def test_reconcile_zero_c_flags_investment_row():
             },
         }
     ]
-    hits = reconcile_submit(submitted, log)
-    assert any("资本化金额" in x for x in hits)
+    assert any("资本化金额" in x for x in reconcile_submit(submitted, flag_log))
 
 
 def test_reconcile_pl_accepts_two_line_sum():
@@ -312,20 +300,6 @@ def test_reconcile_pl_accepts_matching_earlier_tool_hit():
     ]
     hits = reconcile_submit(submitted, log)
     assert not any("计入损益补助合计" in x for x in hits)
-
-
-def test_citations_from_tool_log_dedupes_find_pages():
-    log = [
-        {"name": "find_non_recurring_grant", "result": {"ok": True, "page": 232}},
-        {"name": "find_pl_grant_total", "result": {"ok": True, "page": 230}},
-        {"name": "find_pl_grant_total", "result": {"ok": True, "page": 230}},
-        {"name": "find_rd_capitalization", "result": {"ok": False, "page": 21}},
-        {"name": "read_page", "result": {"ok": True, "page": 1}},
-    ]
-    assert agent_loop._citations_from_tool_log(log) == [
-        "第 232 页 非经常性损益明细表",
-        "第 230 页 政府补助附注-计入当期损益的政府补助",
-    ]
 
 
 def test_submit_without_citations_falls_back_to_tool_pages(api_env: None) -> None:

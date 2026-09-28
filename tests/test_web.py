@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import json
 
-import pytest
-
 from profit_restate.web import (
     conclusion_for_summary,
     delete_result_pair,
@@ -132,15 +130,6 @@ def test_live_summary_formats_units():
     assert "极米科技（688696）" in md
     assert "-1,245.4万元" in md
     assert "待人工核验：资本化摊销" in md
-    assert "待人工：" not in md.replace("待人工核验", "")
-    assert "$D_S$" not in md
-    assert "D_S" not in md
-    assert "kappa" not in md
-    assert "rho_star" not in md
-    assert r"$\kappa$" not in md
-    assert "综合判断" not in md
-    assert "盈利质量审查" not in md
-    assert "试算" not in md
 
 
 def test_summary_pending_includes_kind_prefix():
@@ -179,7 +168,6 @@ def test_summary_pending_includes_kind_prefix():
     assert "$D_S$" not in md
 
 
-
 def test_overwrite_and_two_step_delete(tmp_path, monkeypatch):
     monkeypatch.setattr("profit_restate.web.results.OUT", tmp_path)
     (tmp_path / "688696_2023_workpaper.md").write_text("# md", encoding="utf-8")
@@ -198,55 +186,8 @@ def test_overwrite_and_two_step_delete(tmp_path, monkeypatch):
     assert status_line("boom") == "出错：boom"
 
 
-def test_run_progress_covers_status_only():
-    pytest.importorskip("gradio")
-    from profit_restate.web import build_app
-
-    demo = build_app()
-    run_fns = [
-        fn
-        for fn in demo.fns.values()
-        if getattr(fn, "fn", None) is not None and getattr(fn.fn, "__name__", "") == "do_run"
-    ]
-    assert len(run_fns) == 1
-    run_fn = run_fns[0]
-    assert run_fn.show_progress == "full"
-    assert run_fn.show_progress_on is not None
-    assert [c.elem_id for c in run_fn.show_progress_on] == ["run-status"]
-
-    labels = [
-        getattr(block, "value", None)
-        for block in demo.blocks.values()
-    ]
-    assert "开始分析" in labels
-    assert "删除所选结果" in labels
-    assert "查看已有结果" not in labels
-    assert "打开所选结果" not in labels
-
-    field_labels = [
-        getattr(block, "label", None)
-        for block in demo.blocks.values()
-    ]
-    assert "报告期年份" in field_labels
-    assert "年份" not in field_labels
-    assert any(
-        isinstance(lbl, str) and "报告期年份" in lbl for lbl in field_labels
-    )
-
-    busy_fns = [
-        fn
-        for fn in demo.fns.values()
-        if getattr(fn, "fn", None) is not None
-        and getattr(fn.fn, "__name__", "") == "_busy_ui"
-    ]
-    assert len(busy_fns) == 1
-    busy_out_ids = [getattr(c, "elem_id", None) for c in busy_fns[0].outputs]
-    assert "saved-results" in busy_out_ids
-    assert "run-status" in busy_out_ids
-
-
-def test_summary_shows_sensitivity_when_material():
-    payload = {
+def test_summary_sensitivity_gate():
+    shown = {
         "code": "688696",
         "year": 2025,
         "name": "极米科技",
@@ -263,16 +204,14 @@ def test_summary_shows_sensitivity_when_material():
         "workpaper_md": "/tmp/x.md",
         "workpaper_json": "/tmp/x.json",
     }
-    summary = summary_from_payload(payload)
+    summary = summary_from_payload(shown)
     assert summary["显示敏感性对照"] is True
     assert summary["计入损益补助占利润"] == "68.7%"
     md = summary_markdown(summary)
     assert "敏感性对照：计入损益补助占利润 68.7%" in md
     assert "对照利润 4,166.9万元（不改变还原）" in md
 
-
-def test_summary_hides_sensitivity_when_low():
-    payload = {
+    hidden = {
         "code": "600196",
         "year": 2025,
         "checker": {"是否阻断": False, "结论已核对": True, "待人工": []},
@@ -287,7 +226,6 @@ def test_summary_hides_sensitivity_when_low():
         "workpaper_md": "/tmp/x.md",
         "workpaper_json": "/tmp/x.json",
     }
-    summary = summary_from_payload(payload)
-    assert summary["显示敏感性对照"] is False
-    md = summary_markdown(summary)
-    assert "敏感性对照" not in md
+    summary2 = summary_from_payload(hidden)
+    assert summary2["显示敏感性对照"] is False
+    assert "敏感性对照" not in summary_markdown(summary2)

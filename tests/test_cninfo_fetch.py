@@ -17,26 +17,22 @@ def _transport(handler):
     return httpx.MockTransport(handler)
 
 
-def test_column_plate_sh_star():
-    assert _column_plate_for("688696", "shj") == ("sse", "sh")
-    assert _column_plate_for("600000", "") == ("sse", "sh")
-
-
-def test_column_plate_sz():
-    assert _column_plate_for("000001", "") == ("szse", "sz")
-    assert _column_plate_for("300750", "") == ("szse", "sz")
-
-def test_column_plate_sz_not_misled_by_shj():
-    """cninfo type shj must not send ChiNext (300xxx) to SSE."""
-    assert _column_plate_for("300328", "shj") == ("szse", "sz")
-    assert _column_plate_for("000001", "shj") == ("szse", "sz")
-
-
-
-
-def test_column_plate_bj():
-    assert _column_plate_for("920000", "bj") == ("bj", "bj")
-    assert _column_plate_for("830799", "") == ("bj", "bj")
+@pytest.mark.parametrize(
+    "code, cninfo_type, expected",
+    [
+        ("688696", "shj", ("sse", "sh")),
+        ("600000", "", ("sse", "sh")),
+        ("000001", "", ("szse", "sz")),
+        ("300750", "", ("szse", "sz")),
+        # cninfo type shj must not send ChiNext (300xxx) to SSE
+        ("300328", "shj", ("szse", "sz")),
+        ("000001", "shj", ("szse", "sz")),
+        ("920000", "bj", ("bj", "bj")),
+        ("830799", "", ("bj", "bj")),
+    ],
+)
+def test_column_plate_for(code, cninfo_type, expected):
+    assert _column_plate_for(code, cninfo_type) == expected
 
 
 def test_resolve_via_top_search():

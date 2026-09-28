@@ -25,10 +25,10 @@ profit-restate/
 │   │   └── app.py
 │   ├── pipeline.py           # 端到端编排
 │   ├── paths.py              # 路径常量
-│   ├── checker.py            # 程序核对
+│   ├── checker/              # 程序核对（amort/grant/totals…）
 │   ├── restate.py            # 固定利润调整
-│   ├── judgment.py           # 审查判断对象
-│   ├── workpaper.py          # 结果说明导出
+│   ├── judgment/             # 审查判断（core 枚举 + text 文案）
+│   ├── workpaper/            # 结果说明导出（export + sections）
 │   ├── sources/              # 数据源适配
 │   │   ├── fetch.py
 │   │   ├── pdf.py

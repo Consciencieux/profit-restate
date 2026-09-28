@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import pytest
+
 from profit_restate.judgment import (
     CORE_MATERIAL_DS,
     SENSITIVITY_HIGH_D_PL,
     build_judgment,
     grant_contrast_material,
+    render_grant_item,
+    render_table_synthesis,
 )
 
 
@@ -121,3 +125,71 @@ def test_capex_unusable_when_profit_nonpositive():
     j = build_judgment(restate=r, footnote={"C_yuan": 2_000_000.0})
     assert j.capitalization.profit_impact == "unusable_base"
     assert j.capitalization.expense_deferment == "present"
+
+
+@pytest.mark.parametrize(
+    "case,restate,pending,verified,api,needles",
+    [
+        (
+            "loss",
+            {
+                "P": -10_000_000.0,
+                "S_nr": 1_000_000.0,
+                "S_pl": 1_200_000.0,
+                "D_S": 0.1,
+                "D_pl": 0.12,
+                "C": 0.0,
+                "P_star": -11_000_000.0,
+            },
+            [],
+            True,
+            "grant",
+            ("占亏损规模", "仍为亏损"),
+        ),
+        (
+            "low_sens",
+            {
+                "P": 100_000_000.0,
+                "S_nr": 1_000_000.0,
+                "S_pl": 2_000_000.0,
+                "D_S": 0.01,
+                "D_pl": 0.02,
+                "C": 0.0,
+                "P_star": 99_000_000.0,
+                "P_star_pl": 98_000_000.0,
+            },
+            [],
+            True,
+            "grant",
+            ("不敏感",),
+        ),
+        (
+            "trial",
+            {
+                "P": 100_000_000.0,
+                "S_nr": 1_000_000.0,
+                "S_pl": 2_000_000.0,
+                "D_S": 0.01,
+                "D_pl": 0.02,
+                "C": 0.0,
+                "P_star": 99_000_000.0,
+            },
+            ["资本化摊销"],
+            False,
+            "table",
+            ("以上为试算",),
+        ),
+    ],
+)
+def test_render_text_branch_guards(case, restate, pending, verified, api, needles):
+    """Branch smoke for judgment/text render_* (loss / low-sens / pending trial)."""
+    j = build_judgment(
+        restate=restate, footnote={}, pending=pending, conclusion_verified=verified
+    )
+    if api == "grant":
+        text = render_grant_item(j.grant)
+    else:
+        text = render_table_synthesis(j, title="测例", pending=pending)
+    for needle in needles:
+        assert needle in text, (case, needle, text)
+
