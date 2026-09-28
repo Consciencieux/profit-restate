@@ -50,8 +50,7 @@ def _anluo_payload() -> dict:
 
 def test_adjusted_table_uses_short_band_meanings():
     md = _to_markdown(_anluo_payload())
-    assert "含义" in md
-    assert "剔除后仍为亏损" in md
+    assert "系统解读" in md
     assert "不能判断对补助依赖高低" in md
     assert "不高。非经常补助不是收入的主要来源" in md
     assert "无资本化" in md
@@ -59,16 +58,16 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "### 综合判断" not in md
     assert "综合判断：" not in md
     assert md.index("## 基础数据") < md.index("## 政府补助审查") < md.index("## 研发资本化审查")
-    assert md.index("## 研发资本化审查") < md.index("## 综合调整结果") < md.index("## 核对状态")
+    assert md.index("## 研发资本化审查") < md.index("## 综合调整结果") < md.index("## 年报问询")
     assert md.index("### 资本化依据") < md.index("## 年报问询")
-    assert md.index("## 年报问询") < md.index("## 事实出处")
-    assert md.index("## 事实出处") < md.index("## 盈利质量审查")
+    assert md.index("## 年报问询") < md.index("## 关键事实与来源")
+    assert md.index("## 关键事实与来源") < md.index("## 盈利质量审查")
     assert "## 调整项" not in md
     assert "## 项目级补助" not in md
     assert "## 调整后" not in md
     assert "\n## 资本化依据\n" not in md
     assert "### 资本化依据" in md
-    assert "摘自年报第 135 页" in md
+    assert "政策摘要（第 135 页" in md
     assert "开发阶段满足资本化条件" in md
     assert "未摘到与补助或资本化有关的问询回复" not in md
     assert "## 年报问询" in md
@@ -88,15 +87,17 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "研发投入很高" in md
     assert "两项调整后仍为亏损" in md
     assert "## 指标说明" not in md
-    assert "## 事实出处" in md
-    assert "另列" not in md
-    assert "### 备查（不改变还原）" in md
+    assert "## 事实出处" not in md
+    assert "## 关键事实与来源" in md
+    assert "### 备查（不改变还原）" not in md
+    assert "### 其他备查" in md
     assert "备查、不计入还原" not in md
-    assert "计入损益补助合计：1,872.2 万元（第 230 页）；不计入还原" in md
+    assert "计入损益补助合计 1,872.2 万元（第 230 页）" in md
     assert "| 非经常性补助 $S_{\\mathrm{nr}}$ | 1,725.0 | 第 232 页 |" in md
     assert "页码/含义" not in md
-    assert "### 占账面比例" in md
-    assert "### 占研发 / 收入比例" in md
+    assert "### 占账面比例" not in md
+    assert "### 影响指标" in md
+    assert "### 占研发 / 收入比例" not in md
     assert "调整后利润 $P^{\\ast}$" in md
     assert "本期资本化研发 / 研发投入 $\\kappa$" in md
     assert "## 调整前" not in md
@@ -249,9 +250,10 @@ def test_workpaper_contains_contrast_block():
     assert "## 政府补助审查" in md
     assert "## 研发资本化审查" in md
     assert md.index("## 政府补助审查") < md.index("## 研发资本化审查") < md.index("## 综合调整结果")
-    assert "### 敏感性对照（补充分析，不改变核心还原）" in md
-    assert "计入损益补助 / 利润" in md
-    assert "对照利润（扣除计入损益补助，含 $C$、$A$）" in md
+    assert "### 敏感性对照（不改变核心还原）" in md
+    assert "计入当期损益的政府补助" in md
+    assert "对照利润（同一套 $C$、$A$，扣除项改为计入损益补助）" in md
+    assert "对照利润（扣除计入损益补助，含 $C$、$A$）" not in md
     assert "递延收益—政府补助期末余额：未抽出，不推断" in md
     assert md.count("递延收益—政府补助期末余额") == 1
     assert "D_pl" not in md and "$D_{\\mathrm{pl}}$" not in md
@@ -345,6 +347,7 @@ def test_fallback_jimi_layer2_not_only_zhongdeng():
     assert "对照利润仍为正" in table
     assert "不改变核心还原" in table
     assert "还原仍只扣非经常" in table
+    assert table.count("本期未发生研发支出资本化") == 1
     assert "自身经营" not in table
     assert "利润表政府补助" not in table
     assert "未发现资本化" not in table

@@ -205,17 +205,16 @@ def _layer2_pl_sentence(facts: dict[str, Any]) -> str:
                 "不据此推断未来利润。"
             )
     else:
-        grant = "政府补助方面：两套补助口径接近或占利润不高，不是本期主要调整因素。"
+        grant = "政府补助方面：核心还原仅扣除非经常性补助。"
     c = _num(facts.get("本期资本化_万元"))
-    if c is None or abs(c) < 0.05:
-        capex = (
-            "研发资本化方面：本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移。"
-        )
-    else:
+    capex = ""
+    if c is not None and abs(c) >= 0.05:
         capex = (
             f"研发资本化方面：本期资本化{facts.get('本期资本化_万元')}万元，"
             f"占研发投入{facts.get('资本化占研发') or '—'}，已按规则计回费用。"
         )
+    if not grant and not capex:
+        return ""
     return "关注事项：" + grant + capex
 
 
@@ -235,13 +234,12 @@ def fallback_table_synthesis(facts: dict[str, Any]) -> str:
         if s is not None and s > 0:
             text += "非经常补助只缩小了亏损，没有撑起账面盈利。"
     else:
-        text = f"核心结论：{name}调整后利润{p_star}万元，剔除两项调整后仍为盈利。"
+        text = f"核心结论：{name}调整后利润{p_star}万元，按两项还原调整后利润仍为正。"
         if s is not None and s > 0:
-            # When layer-2 applies, avoid「并非撑起」as the only cover for the gap.
             if facts.get("两套补助是否差一大截"):
-                text += "非经常补助有贡献，但还原只扣这一口径。"
+                text += "政府补助方面，核心还原仅扣除非经常性补助。"
             else:
-                text += "补助有贡献，但不是唯一支撑。"
+                text += "政府补助方面，核心还原仅扣除非经常性补助。"
     if c is None or abs(c) < 0.05:
         text += "本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移。"
     else:
@@ -281,7 +279,7 @@ def fallback_synthesis(facts: dict[str, Any]) -> str:
     else:
         text = (
             f"{name}经两项调整后仍为盈利，调整后利润{shown}万元。"
-            "扣除非经常补助并计回本期资本化研发后，盈利仍然在。"
+            "按两项还原调整后，利润仍为正。"
         )
     if s is not None and s > 0:
         text += f"非经常补助{facts['非经常补助_万元']}万元"
@@ -291,6 +289,9 @@ def fallback_synthesis(facts: dict[str, Any]) -> str:
     layer2 = _layer2_pl_sentence(facts)
     if layer2:
         text += layer2
+    if c is None or abs(c) < 0.05:
+        if "本期未发生研发支出资本化" not in text:
+            text += "本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移。"
     if facts.get("研发占收入") not in {None, "—"}:
         text += f"还原后研发投入强度为{facts['研发占收入']}。"
     pending = [str(x) for x in (facts.get("待人工") or []) if x]
