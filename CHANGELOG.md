@@ -5,6 +5,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- 结论层改为「枚举 + 触发条件 → Python 人话」：`profit_restate/judgment.py` 产出 `grant` / `capitalization` / `overall` 判断对象，写入 `workpaper.json` 的 `judgment`
+- 政府补助三级互不混用：核心影响（`limited` / `material` / `earnings_direction_changed`）、敏感性（`low` / `high`）、依赖（默认 `not_identifiable`，高门槛才 `strong`）；单期不做跨年「持续依赖」
+- 对照表展开闸门（$D_{pl}\\ge20\\%$ 或口径差相对利润 $\\ge10\\%$）与敏感性判断（$D_{pl}\\ge50\\%$）分开
+- 资本化拆成程度 $\\kappa$、相对利润 $C/|P|$ 与净额 $(C-A)/|P|$、费用后移、是否单独改方向；利润为负或接近零时 `profit_impact=unusable_base`
+
 ### Changed
 
 - 结果说明「调整后」分区：核心还原用中文业务名（调整后利润、非经常补助/利润与收入、本期资本化研发/研发投入、研发投入强度）；计入损益补助口径单列「政府补助敏感性对照（不改变核心还原）」（计入损益补助/利润、当年递延转入/利润、对照利润），不改变 $P^{*}$ 两项调整定义

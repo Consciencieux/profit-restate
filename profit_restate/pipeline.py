@@ -12,6 +12,7 @@ from profit_restate.checker import (
     item_name,
     pending_from_checker_dict,
 )
+from profit_restate.judgment import build_judgment
 from profit_restate.restate import restate
 from profit_restate.sources.fetch import (
     cached_issuer_short_name,
@@ -90,6 +91,20 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
         rest_dict["A_reject_reason"] = amort.reject_reason
 
     checker_dict = report.to_dict()
+    pending_names = [
+        item_name(i)
+        for i in pending_from_checker_dict(checker_dict)
+        if item_name(i)
+    ]
+    judgment = None
+    if rest_dict:
+        judgment = build_judgment(
+            restate=rest_dict,
+            footnote=footnote,
+            pending=pending_names,
+            blocked=bool(report.blocked),
+            conclusion_verified=report.conclusion_verified,
+        )
     synthesis = None
     quality_review = None
     if rest_dict and rest_dict.get("P_star") is not None:
@@ -99,13 +114,11 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
             name=name,
             totals=totals.to_dict(),
             restate=rest_dict,
-            pending_names=[
-                item_name(i)
-                for i in pending_from_checker_dict(checker_dict)
-                if item_name(i)
-            ],
+            pending_names=pending_names,
             footnote=footnote,
         )
+        if judgment is not None:
+            facts["_judgment"] = judgment
         synthesis = write_table_synthesis(facts)
         quality_review = write_synthesis(facts)
 
@@ -118,6 +131,7 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
         "footnote": footnote,
         "checker": checker_dict,
         "restate": rest_dict,
+        "judgment": judgment.to_dict() if judgment is not None else None,
         "citations": footnote.get("citations") or [],
         "synthesis": synthesis,
         "quality_review": quality_review,

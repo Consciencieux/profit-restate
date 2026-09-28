@@ -12,6 +12,11 @@ from profit_restate.checker import (
     item_name,
     pending_from_checker_dict,
 )
+from profit_restate.judgment import (
+    build_judgment,
+    render_capex_item,
+    render_grant_item,
+)
 from profit_restate.paths import OUT, wan_round, yuan_to_wan
 from profit_restate.restate import d_pl_band
 
@@ -294,26 +299,10 @@ def _evidence_lines(f: dict[str, Any], cites: list[Any]) -> list[str]:
 
 
 def grant_contrast_material(restate: dict[str, Any] | None, footnote: dict[str, Any] | None = None) -> bool:
-    """对照表只在计入损益口径相对利润有信息量时展开。不用「差额≥1000万」单判。"""
-    r = restate or {}
-    f = footnote or {}
-    p = r.get("P")
-    s_nr = r.get("S_nr", f.get("S_nr_yuan"))
-    s_pl = r.get("S_pl", f.get("pl_grant_total_yuan"))
-    d_pl = r.get("D_pl")
-    try:
-        if d_pl is not None and float(d_pl) >= 0.20:
-            return True
-    except (TypeError, ValueError):
-        pass
-    if s_nr is None or s_pl is None or p is None:
-        return False
-    try:
-        diff = abs(float(s_pl) - float(s_nr))
-        denom = max(abs(float(p)), 1.0)
-    except (TypeError, ValueError):
-        return False
-    return (diff / denom) >= 0.10
+    """对照表只在计入损益口径相对利润有信息量时展开。显示闸门，不是敏感性判断。"""
+    from profit_restate.judgment import grant_contrast_material as _gate
+
+    return _gate(restate, footnote)
 
 
 def _amort_status(r: dict[str, Any] | None, f: dict[str, Any]) -> tuple[Any, bool, str]:
@@ -381,64 +370,58 @@ def _policy_brief(text: str, *, limit: int = 180) -> str:
     return "".join(parts)
 
 
-def _grant_judgment(r: dict[str, Any] | None, f: dict[str, Any], show_contrast: bool) -> str:
-    s_nr = _w(f.get("S_nr_yuan"))
-    d_s = _pct((r or {}).get("D_S")) if r else "—"
-    d_sr = _pct((r or {}).get("D_S_R")) if r else "—"
-    if show_contrast and r:
-        pl = _w(r.get("S_pl", f.get("pl_grant_total_yuan")))
-        d_pl = _pct(r.get("D_pl"))
-        p_pl = _w(r.get("P_star_pl"))
-        p_pl_sign = ""
-        try:
-            raw = r.get("P_star_pl")
-            if raw is not None:
-                p_pl_sign = "仍为正" if float(raw) > 0 else "转为亏损"
-        except (TypeError, ValueError):
-            p_pl_sign = ""
-        text = (
-            "本项结论：年报同时披露两套政府补助口径，不能混用。"
-            f"核心还原只扣非经常性补助 {s_nr} 万元，占利润 {d_s}、占收入 {d_sr}，"
-            "这一口径下补助不是扭转盈亏的主要力量。"
-            f"计入当期损益的政府补助合计 {pl} 万元，占利润 {d_pl}；"
-            f"在同一套资本化调整下把扣除项换成该口径，对照利润 {p_pl} 万元"
-            + (f"，{p_pl_sign}。" if p_pl_sign else "。")
-            + "对照只作敏感性观察，不改核心还原。"
+def _review_judgment(p: dict[str, Any]) -> Any:
+    raw = p.get("judgment")
+    if isinstance(raw, dict) and raw.get("grant") and raw.get("capitalization"):
+        from profit_restate.judgment import (
+            CapitalizationJudgment,
+            GrantJudgment,
+            OverallJudgment,
+            ReviewJudgment,
         )
-        bal = f.get("deferred_balance_yuan")
-        if bal is not None:
-            text += (
-                f"期末递延收益—政府补助余额 {_w(bal)} 万元是存量，"
-                "不计入本期还原，也不据此推断以后各期利润。"
-            )
-        return text
-    return (
-        "本项结论：核心还原只扣非经常性补助 "
-        f"{s_nr} 万元，占利润 {d_s}、占收入 {d_sr}。"
-        "计入损益合计与非经常口径接近或占利润不高，政府补助不是本期主要调整因素。"
+
+        g, c, o = raw["grant"], raw["capitalization"], raw.get("overall") or {}
+        return ReviewJudgment(
+            grant=GrantJudgment(**{k: g[k] for k in GrantJudgment.__dataclass_fields__ if k in g}),
+            capitalization=CapitalizationJudgment(
+                **{k: c[k] for k in CapitalizationJudgment.__dataclass_fields__ if k in c}
+            ),
+            overall=OverallJudgment(
+                direction_changed=o.get("direction_changed"),
+                attention_items=list(o.get("attention_items") or []),
+                verification_state=str(o.get("verification_state") or "unknown"),
+                metrics=dict(o.get("metrics") or {}),
+            ),
+        )
+    checker = p.get("checker") or {}
+    return build_judgment(
+        restate=p.get("restate") if isinstance(p.get("restate"), dict) else None,
+        footnote=p.get("footnote") or {},
+        pending=pending_from_checker_dict(checker),
+        blocked=bool(checker.get("是否阻断") or checker.get("blocked")),
+        conclusion_verified=checker.get("结论已核对"),
     )
+
+
+def _grant_judgment(r: dict[str, Any] | None, f: dict[str, Any], show_contrast: bool) -> str:
+    del show_contrast
+    j = build_judgment(restate=r, footnote=f)
+    return render_grant_item(j.grant)
+
+
+def _grant_judgment_from(review: Any, r: dict[str, Any] | None, f: dict[str, Any]) -> str:
+    del r, f
+    return render_grant_item(review.grant)
 
 
 def _capex_judgment(r: dict[str, Any] | None, f: dict[str, Any], a_applied: Any, a_note: str) -> str:
-    c = f.get("C_yuan")
-    kappa = _pct((r or {}).get("kappa")) if r else "—"
-    rho = _pct((r or {}).get("rho_star")) if r else "—"
-    try:
-        zero_c = c is None or abs(float(c)) < 0.05
-    except (TypeError, ValueError):
-        zero_c = True
-    if zero_c:
-        return (
-            "本项结论：本期资本化研发为 0，摊销抽取与计入还原一致，状态为"
-            f"{a_note}。不存在因研发资本化把费用确认后移到以后期间的情况。"
-            f"还原后研发投入强度为 {rho}。"
-        )
-    return (
-        f"本项结论：本期资本化研发 {_w(c)} 万元，占研发投入 {kappa}，"
-        f"已按规则从利润中计回费用；摊销抽取 {_w(f.get('A_yuan'))} 万元，"
-        f"计入还原 {_w(a_applied)} 万元，{a_note}。"
-        f"还原后研发投入强度为 {rho}。"
-    )
+    del a_applied
+    j = build_judgment(restate=r, footnote=f)
+    return render_capex_item(j.capitalization, a_note=a_note)
+
+
+def _capex_judgment_from(review: Any, a_note: str) -> str:
+    return render_capex_item(review.capitalization, a_note=a_note)
 
 
 def _to_markdown(p: dict[str, Any]) -> str:
@@ -450,7 +433,8 @@ def _to_markdown(p: dict[str, Any]) -> str:
     pending = pending_from_checker_dict(c)
     a_applied, a_accepted, a_note = _amort_status(r if isinstance(r, dict) else None, f)
     meaning = indicator_meanings(r, t) if isinstance(r, dict) else {}
-    show_contrast = isinstance(r, dict) and grant_contrast_material(r, f)
+    review = _review_judgment(p)
+    show_contrast = review.grant.show_sensitivity
 
     lines = [
         f"# 科创企业盈利质量审查底稿 · {_issuer_heading(p.get('name'), p['code'], p['year'])}",
@@ -542,7 +526,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
         "",
         "### 本项结论",
         "",
-        _grant_judgment(r if isinstance(r, dict) else None, f, show_contrast),
+        _grant_judgment_from(review, r if isinstance(r, dict) else None, f),
     ]
 
     lines += [
@@ -585,7 +569,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
         "",
         "### 本项结论",
         "",
-        _capex_judgment(r if isinstance(r, dict) else None, f, a_applied, a_note),
+        _capex_judgment_from(review, a_note),
     ]
     lines += ["", "## 综合调整结果", ""]
     if isinstance(r, dict) and r.get("P_star") is not None:

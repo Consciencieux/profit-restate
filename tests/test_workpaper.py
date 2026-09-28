@@ -171,7 +171,6 @@ def test_fallback_synthesis_uses_table_bands():
     assert "调整后利润" in text
     assert "本期研发支出均费用化" not in text
     assert "本期未发生研发支出资本化" in text
-    assert "研发投入强度" in text
     assert "不得写成已核对通过" in text
     assert "自身经营" not in text
     assert "自身没有赚到钱" not in text
@@ -260,6 +259,8 @@ def test_workpaper_contains_contrast_block():
     assert "本项结论：" in md
     assert "不能混用" in md
     assert "对照只作敏感性观察" in md
+    assert "较敏感" in md
+    assert "不足以认定存在政府补助依赖" in md
     assert "计入当期损益的政府补助" in md
     assert "对照利润（同一套 $C$、$A$，扣除项改为计入损益补助）" not in md
     assert "对照利润（扣除计入损益补助，含 $C$、$A$）" not in md
@@ -371,8 +372,8 @@ def test_fallback_jimi_layer2_not_only_zhongdeng():
     assert "还原仍只扣非经常" in quality
     assert "11,029.8" in quality
     assert "自身经营" not in quality
-    assert "不据此推断未来利润" in quality
-    assert "76,005.1" in quality
+    assert "不足以认定存在政府补助依赖" in quality
+    assert "较敏感" in quality
 
 
 def test_project_rounding_note_added_when_display_sum_differs():

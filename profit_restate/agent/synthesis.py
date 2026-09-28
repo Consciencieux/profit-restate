@@ -1,13 +1,7 @@
-"""Two agent paragraphs for the workpaper.
+"""Workpaper prose: judgment enums are computed in judgment.py.
 
-综合判断（表下）
-    分「核心结论」与「关注事项」：核心结论只合成调整后利润路径；
-    关注事项在计入损益补助与非经常差一大截时给出压力测试对照，
-    并写明该对照不改变核心还原，不得只用「并非撑起」带过。
-
-盈利质量审查（文末）
-    只问非经常补助和研发资本化有没有撑起账面利润；
-    计入损益补助与非经常差一大截时须另写一层，不得只用「并非撑起」带过。
+Models may only polish the Python template. They must not invent
+dependence, ratings, or multi-year claims.
 """
 
 from __future__ import annotations
@@ -19,45 +13,34 @@ from typing import Any, Callable
 import httpx
 from dotenv import load_dotenv
 
+from profit_restate.judgment import (
+    ReviewJudgment,
+    build_judgment,
+    render_quality_review,
+    render_table_synthesis,
+)
 from profit_restate.paths import ROOT, wan_round, yuan_to_wan
 
 load_dotenv(ROOT / ".env")
 
 PROMPT_TABLE = (
-    "你写一段综合判断，260字以内，书面语，分两段，不得混成一句糊弄。"
-    "第一段以「核心结论：」开头，只按还原路径说清——"
-    "调整后利润X万元、是盈利还是亏损，非经常补助与本期资本化是否改变盈亏方向，"
-    "研发费用是当期消化还是资本化后移；零资本化时写「本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移」；"
-    "禁止用「自身经营」一类超出数据范围的表述。"
-    "第二段以「关注事项：」开头，分「政府补助方面」「研发资本化方面」。"
-    "仅当计入损益与非经常差相对利润较大或计入损益占利润较高时，才写合计X万元、占利润Y%及对照不改变还原；"
-    "两套接近则写补助不是本期主要调整因素。"
-    "资本化方面写本期是否资本化及占研发投入；零资本化写本期未发生研发支出资本化。"
-    "禁止用「利润表政府补助合计」这一说法。"
-    "禁止只用「并非撑起账面盈利」一类句子带过关注事项。"
-    "禁止按指标逐条复述表格，禁止重复粘贴「含义」列原句。"
-    "数字必须与用户给定值一致，不得改调整后利润或其他比例。"
-    "不得写信用评级或授信结论。"
-    "若有待人工事项，文末一句标明以上为试算。"
+    "下面已有固定审查结论草稿。你只可润色文句，不得改判断、不得改数字、不得增删结论层级。"
+    "必须保留「核心结论：」与「关注事项：」两段。"
+    "不得把「较敏感」写成「依赖政府补助」，除非用户事实里 dependence 为 strong。"
+    "禁止「自身经营」「盈利质量较好」「信用评级」「授信」。"
+    "零资本化必须保留「本期未发生研发支出资本化」。"
+    "若草稿含「不改变核心还原」「还原仍只扣非经常」，必须原样保留这些短语。"
 )
 
 PROMPT_QUALITY = (
-    "你写一段科创企业盈利质量审查结论，300到450字，书面语，两到三段，不要列点。"
-    "分两层："
-    "（1）核心结论：只按还原路径——扣除非经常补助，把本期资本化研发计回费用并处理摊销，"
-    "看调整后利润是否还在，并说明还原后的研发投入强度；"
-    "（2）关注事项：若两套补助差一大截，必须写清计入当期损益的政府补助合计X万、占利润Y%，"
-    "即使扣除全部计入损益补助，对照利润为Z万元，该对照不改变核心还原，还原仍只扣非经常；"
-    "禁止用「自身经营」一类超出数据范围的表述；"
-    "禁止用「利润表政府补助合计」这一说法；"
-    "禁止只用「并非撑起账面盈利」带过第（2）层。"
-    "读者已看过调整后表和表下综合判断，不要再解释指标定义，也不要做经营点评。"
-    "调整后利润万元数必须出现一次且与用户给定值一致。"
+    "下面已有固定审查结论草稿。你只可润色文句，不得改判断、不得改数字。"
+    "必须保留调整后利润万元数。"
+    "不得把「较敏感」升级为「依赖政府补助」，除非用户事实里 dependence 为 strong。"
+    "禁止「自身经营」「盈利质量较好」「信用评级」「授信」。"
     "对不上或有待人工，不得写成已核对通过。"
-    "不替代评级，不预测违约，不写授信结论。"
 )
 
-_FORBIDDEN_PHRASES = ("自身经营", "利润表政府补助")
+_FORBIDDEN_PHRASES = ("自身经营", "利润表政府补助", "盈利质量较好", "信用评级")
 
 
 def _strip_unfounded_trial(text: str, facts: dict[str, Any]) -> str:
@@ -157,6 +140,25 @@ def synthesis_facts(
     if d_pl is None and p_f not in {None, 0.0} and pl_f is not None:
         d_pl = pl_f / p_f
     gap = _two_subsidy_gap_large(s_f, pl_f, p_f, d_pl)
+    rest_for_j = dict(restate)
+    if rest_for_j.get("P") is None:
+        rest_for_j["P"] = p
+    if rest_for_j.get("S_nr") is None:
+        rest_for_j["S_nr"] = s
+    if rest_for_j.get("C") is None:
+        rest_for_j["C"] = c
+    if rest_for_j.get("S_pl") is None:
+        rest_for_j["S_pl"] = s_pl
+    if rest_for_j.get("D_pl") is None:
+        rest_for_j["D_pl"] = d_pl
+    if rest_for_j.get("P_star_pl") is None:
+        rest_for_j["P_star_pl"] = p_star_pl
+    judgment = build_judgment(
+        restate=rest_for_j,
+        footnote=fn,
+        pending=pending_names,
+        conclusion_verified=not bool(pending_names),
+    )
     return {
         "公司": title,
         "账面利润_万元": _wan(p),
@@ -179,125 +181,47 @@ def synthesis_facts(
         "资本化占研发": _pct(restate.get("kappa")),
         "研发占收入": _pct(restate.get("rho_star")),
         "待人工": pending_names,
+        "_judgment": judgment,
+        "_deferred_balance_yuan": bal,
     }
 
 
-def _layer2_pl_sentence(facts: dict[str, Any]) -> str:
-    """关注事项按两条审查方向分写。"""
-    grant = ""
-    if facts.get("两套补助是否差一大截"):
-        pl = facts.get("计入损益补助_万元") or "—"
-        share = facts.get("计入损益占利润") or "—"
-        p_pl = facts.get("对照利润_万元") or "—"
-        if facts.get("对照符号") == "亏":
-            conclusion = f"对照利润转为亏损（{p_pl}万元）"
-        else:
-            conclusion = f"对照利润仍为正（{p_pl}万元）"
-        grant = (
-            f"政府补助方面：计入当期损益的政府补助合计{pl}万元，占利润{share}；"
-            f"同一套资本化调整下全额扣除后{conclusion}。"
-            "该对照不改变核心还原，还原仍只扣非经常补助。"
+def _as_judgment(facts: dict[str, Any]) -> ReviewJudgment:
+    raw = facts.get("_judgment")
+    if isinstance(raw, ReviewJudgment):
+        return raw
+    if isinstance(raw, dict) and raw.get("grant"):
+        return build_judgment(
+            restate=facts.get("_restate") or {},
+            footnote=facts.get("_footnote") or {},
+            pending=list(facts.get("待人工") or []),
         )
-        bal = facts.get("递延余额_万元")
-        if bal not in {None, "—"}:
-            grant += (
-                f"期末递延收益—政府补助余额{bal}万元，属存量，不计入核心还原，"
-                "不据此推断未来利润。"
-            )
-    else:
-        grant = ""
-    c = _num(facts.get("本期资本化_万元"))
-    capex = ""
-    if c is not None and abs(c) >= 0.05:
-        capex = (
-            f"研发资本化方面：本期资本化{facts.get('本期资本化_万元')}万元，"
-            f"占研发投入{facts.get('资本化占研发') or '—'}，已按规则计回费用。"
-        )
-    if not grant and not capex:
-        return ""
-    return "关注事项：" + grant + capex
+    return build_judgment(restate={}, footnote={}, pending=list(facts.get("待人工") or []))
 
 
 def fallback_table_synthesis(facts: dict[str, Any]) -> str:
-    name = facts.get("公司") or "该公司"
-    p_star = facts.get("还原利润_万元") or "—"
-    s = _num(facts.get("非经常补助_万元"))
-    c = _num(facts.get("本期资本化_万元"))
-    book, rest = facts.get("账面符号"), facts.get("还原符号")
-    if book == "盈" and rest == "亏":
-        text = (
-            f"核心结论：{name}账面为盈利，调整后利润{p_star}万元已转为亏损，"
-            "账面盈利由非经常补助或资本化撑起。"
-        )
-    elif rest == "亏":
-        text = f"核心结论：{name}调整后利润{p_star}万元，仍为亏损。"
-        if s is not None and s > 0:
-            text += "非经常补助只缩小了亏损，没有撑起账面盈利。"
-    else:
-        text = f"核心结论：{name}两项还原后利润为{p_star}万元，仍为正。"
-        if s is not None and s > 0:
-            text += "政府补助方面，核心还原仅扣除非经常性补助。"
-    if c is None or abs(c) < 0.05:
-        text += "本期未发生研发支出资本化。"
-    else:
-        text += f"本期资本化{facts.get('本期资本化_万元')}万元，部分研发费用后移。"
-    if facts.get("研发占收入") not in {None, "—"}:
-        text += f"研发投入强度为{facts['研发占收入']}。"
-    layer2 = _layer2_pl_sentence(facts)
-    if layer2:
-        text += "\n\n" + layer2
-    if facts.get("待人工"):
-        text += "以上为试算。"
-    return text
+    j = facts.get("_judgment")
+    if not isinstance(j, ReviewJudgment):
+        # Tests may omit _judgment; rebuild from displayed facts is lossy.
+        # Keep a minimal path via attached object only.
+        j = _as_judgment(facts)
+    return render_table_synthesis(
+        j,
+        title=str(facts.get("公司") or "该公司"),
+        pending=list(facts.get("待人工") or []),
+        deferred_balance_yuan=facts.get("_deferred_balance_yuan"),
+    )
 
 
 def fallback_synthesis(facts: dict[str, Any]) -> str:
-    name = facts.get("公司") or "该公司"
-    p = _num(facts.get("账面利润_万元"))
-    p_star = _num(facts.get("还原利润_万元"))
-    s = _num(facts.get("非经常补助_万元"))
-    pl = _num(facts.get("计入损益补助_万元"))
-    c = _num(facts.get("本期资本化_万元"))
-    shown = facts.get("还原利润_万元") or "—"
-    book, rest = facts.get("账面符号"), facts.get("还原符号")
-    if book == "盈" and rest == "亏":
-        text = (
-            f"{name}账面利润未能通过两项调整。"
-            f"扣除非经常补助并把本期资本化研发计回费用后，调整后利润为{shown}万元，由盈转亏，"
-            "当期披露盈利主要来自政府补助或研发资本化，盈利质量不足。"
-        )
-    elif rest == "亏":
-        text = (
-            f"{name}经两项调整后仍为亏损，调整后利润{shown}万元。"
-            "账面利润里的非经常补助和资本化没有把亏损做成盈利。"
-        )
-        if p is not None and p_star is not None and p_star < p:
-            text += "调整后亏损大于账面，补助只是减小了账面亏损。"
-    else:
-        text = (
-            f"{name}经两项调整后仍为盈利，调整后利润{shown}万元。"
-            "按两项还原调整后，利润仍为正。"
-        )
-    if s is not None and s > 0:
-        text += f"非经常补助{facts['非经常补助_万元']}万元"
-        if facts.get("补助占收入") not in {None, "—"}:
-            text += f"（约占收入{facts['补助占收入']}）"
-        text += "已从利润中扣除。"
-    layer2 = _layer2_pl_sentence(facts)
-    if layer2:
-        text += layer2
-    if c is None or abs(c) < 0.05:
-        if "本期未发生研发支出资本化" not in text:
-            text += "本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移。"
-    if facts.get("研发占收入") not in {None, "—"}:
-        text += f"还原后研发投入强度为{facts['研发占收入']}。"
-    pending = [str(x) for x in (facts.get("待人工") or []) if x]
-    if pending:
-        text += (
-            "因" + "、".join(pending[:4])
-            + "尚未核对，本页不得写成已核对通过，还原结果仅供对照。"
-        )
-    return text
+    j = facts.get("_judgment")
+    if not isinstance(j, ReviewJudgment):
+        j = _as_judgment(facts)
+    return render_quality_review(
+        j,
+        title=str(facts.get("公司") or "该公司"),
+        pending=list(facts.get("待人工") or []),
+    )
 
 
 def _compact(text: str) -> str:
@@ -315,15 +239,35 @@ def synthesis_numbers_ok(text: str, facts: dict[str, Any]) -> bool:
     return bool(token.endswith(".0") and token[:-2] in body)
 
 
+def _facts_for_model(facts: dict[str, Any]) -> dict[str, Any]:
+    out = {k: v for k, v in facts.items() if not str(k).startswith("_")}
+    j = facts.get("_judgment")
+    if isinstance(j, ReviewJudgment):
+        out["judgment"] = j.to_dict()
+    return out
+
+
+def _judgment_gate(text: str, facts: dict[str, Any]) -> bool:
+    j = facts.get("_judgment")
+    dep = None
+    if isinstance(j, ReviewJudgment):
+        dep = j.grant.dependence
+    if dep != "strong" and "依赖政府补助" in text:
+        if "不足以认定" not in text and "无法认定" not in text:
+            return False
+    return True
+
+
 def _complete(
     system: str,
     user: str,
     facts: dict[str, Any],
     fallback: Callable[[dict[str, Any]], str],
 ) -> str:
+    draft = fallback(facts)
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     if not api_key:
-        return fallback(facts)
+        return draft
     base = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     model = os.getenv("MODEL", "gpt-4o-mini")
     try:
@@ -336,29 +280,34 @@ def _complete(
                 },
                 json={
                     "model": model,
-                    "temperature": 0.3,
+                    "temperature": 0.2,
                     "messages": [
                         {"role": "system", "content": system},
                         {
                             "role": "user",
-                            "content": user + json.dumps(facts, ensure_ascii=False),
+                            "content": user
+                            + "草稿：\n"
+                            + draft
+                            + "\n事实：\n"
+                            + json.dumps(_facts_for_model(facts), ensure_ascii=False),
                         },
                     ],
                 },
             )
         if response.is_error:
-            return fallback(facts)
+            return draft
         text = (response.json()["choices"][0]["message"].get("content") or "").strip()
         if not text or not synthesis_numbers_ok(text, facts):
-            return fallback(facts)
+            return draft
         if any(tok in text for tok in _FORBIDDEN_PHRASES):
-            return fallback(facts)
+            return draft
+        if not _judgment_gate(text, facts):
+            return draft
         text = text.replace(
             "未发现资本化导致的费用确认后移",
             "本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移",
         )
         text = _strip_unfounded_trial(text, facts)
-        # Layer-2 gate: if gap is large, model must not cover with「并非撑起」alone.
         if facts.get("两套补助是否差一大截"):
             pl_token = _compact(str(facts.get("计入损益补助_万元") or ""))
             body = _compact(text)
@@ -368,18 +317,18 @@ def _complete(
                 or "不改变核心还原" not in text
                 or "还原仍只扣非经常" not in text
             ):
-                return fallback(facts)
+                return draft
             if pl_token and pl_token != "—" and pl_token not in body:
-                return fallback(facts)
+                return draft
         return text
     except Exception:
-        return fallback(facts)
+        return draft
 
 
 def write_table_synthesis(facts: dict[str, Any]) -> str:
     return _complete(
         PROMPT_TABLE,
-        "根据下列事实写综合判断，不要逐条复述表格。\n",
+        "只润色下列草稿，不要改判断。\n",
         facts,
         fallback_table_synthesis,
     )
@@ -388,7 +337,7 @@ def write_table_synthesis(facts: dict[str, Any]) -> str:
 def write_synthesis(facts: dict[str, Any]) -> str:
     return _complete(
         PROMPT_QUALITY,
-        "写盈利质量审查结论。不要摘录表格，不要做经营点评。\n",
+        "只润色下列草稿，不要改判断。\n",
         facts,
         fallback_synthesis,
     )

@@ -27,6 +27,7 @@ profit-restate/
 │   ├── paths.py              # ROOT / data / cache / out 路径
 │   ├── checker.py            # 程序核对（待核验三类程序问题；两套补助差仅备查）
 │   ├── restate.py            # 固定利润调整计算（不经大模型）
+│   ├── judgment.py           # 审查判断对象（枚举 + 触发条件；模板人话）
 │   ├── workpaper.py          # 写出一页结果说明（.md + .json；章节顺序见 architecture「导出」）
 │   ├── sources/              # 数据源适配
 │   │   ├── fetch.py          # 巨潮年报下载、证券简称与本地缓存
@@ -37,7 +38,7 @@ profit-restate/
 │   │   └── table.py          # 按页读回文字并就近取金额
 │   └── agent/
 │       ├── loop.py           # 附注智能体主路径（须密钥；含 submit 与工具返回对账）
-│       └── synthesis.py      # 表下综合判断、文末盈利质量审查（模型生成，数字对不上则回退模板）
+│       └── synthesis.py      # 表下综合判断、文末审查（判断模板；模型只润色）
 │
 ├── docs/
 │   ├── README.md             # 文档地图
