@@ -205,7 +205,7 @@ def _layer2_pl_sentence(facts: dict[str, Any]) -> str:
                 "不据此推断未来利润。"
             )
     else:
-        grant = "政府补助方面：核心还原仅扣除非经常性补助。"
+        grant = ""
     c = _num(facts.get("本期资本化_万元"))
     capex = ""
     if c is not None and abs(c) >= 0.05:
@@ -234,14 +234,11 @@ def fallback_table_synthesis(facts: dict[str, Any]) -> str:
         if s is not None and s > 0:
             text += "非经常补助只缩小了亏损，没有撑起账面盈利。"
     else:
-        text = f"核心结论：{name}调整后利润{p_star}万元，按两项还原调整后利润仍为正。"
+        text = f"核心结论：{name}两项还原后利润为{p_star}万元，仍为正。"
         if s is not None and s > 0:
-            if facts.get("两套补助是否差一大截"):
-                text += "政府补助方面，核心还原仅扣除非经常性补助。"
-            else:
-                text += "政府补助方面，核心还原仅扣除非经常性补助。"
+            text += "政府补助方面，核心还原仅扣除非经常性补助。"
     if c is None or abs(c) < 0.05:
-        text += "本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移。"
+        text += "本期未发生研发支出资本化。"
     else:
         text += f"本期资本化{facts.get('本期资本化_万元')}万元，部分研发费用后移。"
     if facts.get("研发占收入") not in {None, "—"}:

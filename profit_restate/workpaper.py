@@ -351,7 +351,7 @@ def _project_rows(f: dict[str, Any]) -> tuple[list[str], str | None]:
     note = None
     for g in projects:
         rows.append(
-            f"| {g.get('name','')} | {_w(g.get('amount_yuan'))} 万元 | {_page_str(g.get('page'))} |"
+            f"| {g.get('name','')} | {_w(g.get('amount_yuan'))} 万元 | {_page_str(g.get('page'))} | 补助结构 |"
         )
     ref_total = pl_total if pl_total is not None else s_nr
     if projects and ref_total is not None:
@@ -369,16 +369,16 @@ def _project_rows(f: dict[str, Any]) -> tuple[list[str], str | None]:
 
 
 def _policy_brief(text: str, *, limit: int = 180) -> str:
-    """主文只保留政策摘要；全文仍可从事实来源回查。"""
+    """业务摘要，不是原文截断。"""
     raw = " ".join(str(text).split())
-    if len(raw) <= limit:
-        return raw
-    cut = raw[:limit]
-    for sep in ("。", "；", ";"):
-        pos = cut.rfind(sep)
-        if pos >= 40:
-            return cut[: pos + 1]
-    return cut.rstrip("，,;；") + "…"
+    if not raw:
+        return ""
+    parts = ["研究阶段支出计入当期损益；开发阶段支出在满足规定条件后资本化。"]
+    if any(k in raw for k in ("技术可行", "经济可行", "可行性研究")):
+        parts.append("公司以技术可行性或经济可行性作为研究阶段与开发阶段的划分标准。")
+    elif "划分" in raw and ("研究" in raw and "开发" in raw):
+        parts.append("年报披露了研究阶段与开发阶段的划分标准。")
+    return "".join(parts)
 
 
 def _to_markdown(p: dict[str, Any]) -> str:
@@ -399,10 +399,10 @@ def _to_markdown(p: dict[str, Any]) -> str:
         "",
     ]
     if not pending:
-        lines += ["核对状态：程序核对通过，没有需要人工补看的抽取或对账问题。", ""]
+        lines += ["核对状态：已通过｜无需人工核验", ""]
     else:
         lines += [
-            "核对状态：下列事项未通过程序核对，调整后数字仅供对照，不能写成已核对通过。",
+            "核对状态：未通过｜需人工核验",
             "",
         ]
         for item in pending:
@@ -419,14 +419,14 @@ def _to_markdown(p: dict[str, Any]) -> str:
         "",
         "## 政府补助审查",
         "",
-        "| 项目 | 数值 | 口径 |",
-        "| --- | ---: | --- |",
-        f"| 非经常性补助 $S_{{\\mathrm{{nr}}}}$ | {_w(f.get('S_nr_yuan'))} 万元 | 核心还原；{_page_str(f.get('S_nr_page'))} |",
+        "| 项目 | 数值 | 来源 | 用途 |",
+        "| --- | ---: | --- | --- |",
+        f"| 非经常性补助 $S_{{\\mathrm{{nr}}}}$ | {_w(f.get('S_nr_yuan'))} 万元 | {_page_str(f.get('S_nr_page'))} | 核心还原 |",
     ]
     if isinstance(r, dict):
         lines += [
-            f"| 非经常性补助 / 利润 $D_{{S}}$ | {_pct(r.get('D_S'))} | 核心还原 |",
-            f"| 非经常性补助 / 收入 $D_{{S}}^{{R}}$ | {_pct(r.get('D_S_R'))} | 核心还原 |",
+            f"| 非经常性补助 / 利润 $D_{{S}}$ | {_pct(r.get('D_S'))} | 计算值 | 核心还原 |",
+            f"| 非经常性补助 / 收入 $D_{{S}}^{{R}}$ | {_pct(r.get('D_S_R'))} | 计算值 | 核心还原 |",
         ]
     proj_rows, proj_note = _project_rows(f)
     lines += proj_rows
@@ -434,13 +434,13 @@ def _to_markdown(p: dict[str, Any]) -> str:
     pl_total, pl_page = f.get("pl_grant_total_yuan"), f.get("pl_grant_page")
     if show_contrast:
         lines += [
-            f"| 计入当期损益的政府补助 | {_w(pl_total)} 万元 | 敏感性对照；{_page_str(pl_page)} |",
-            f"| 计入损益补助 / 利润 | {_pct(r.get('D_pl'))} | 敏感性对照 |",
-            f"| 当年递延转入 / 利润 | {_pct(r.get('D_def'))} | 敏感性对照 |",
+            f"| 计入当期损益的政府补助 | {_w(pl_total)} 万元 | {_page_str(pl_page)} | 敏感性对照 |",
+            f"| 计入损益补助 / 利润 | {_pct(r.get('D_pl'))} | 计算值 | 敏感性对照 |",
+            f"| 当年递延转入 / 利润 | {_pct(r.get('D_def'))} | 计算值 | 敏感性对照 |",
         ]
     elif pl_total is not None:
         lines.append(
-            f"| 计入当期损益的政府补助 | {_w(pl_total)} 万元 | 与非经常接近；{_page_str(pl_page)} |"
+            f"| 计入当期损益的政府补助 | {_w(pl_total)} 万元 | {_page_str(pl_page)} | 与非经常接近 |"
         )
     if proj_note:
         lines += ["", proj_note]
@@ -454,12 +454,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
             ),
         ]
 
-    lines += ["", "其他备查："]
-    dline = f"- 递延转入：{_w(deferred_amt)} 万元"
-    if deferred_note and deferred_note != "—":
-        dline += f"（{deferred_note}）"
-    if deferred_amt is not None:
-        lines.append(dline)
+    lines += ["", "其他相关信息："]
     bal = f.get("deferred_balance_yuan")
     if bal is None:
         lines.append("- 递延收益—政府补助期末余额：未抽出，不推断")
@@ -479,25 +474,30 @@ def _to_markdown(p: dict[str, Any]) -> str:
         vat_page = f.get("vat_refund_page")
         vat_page_s = f"（{_page_str(vat_page)}）" if vat_page not in {None, "", "—"} else ""
         lines.append(f"- 增值税返还（附注单列）：{_w(vat)} 万元{vat_page_s}；不计入还原")
+    if deferred_amt is not None and not proj_rows:
+        dline = f"- 递延转入：{_w(deferred_amt)} 万元"
+        if deferred_note and deferred_note != "—":
+            dline += f"（{deferred_note}）"
+        lines.append(dline)
 
     lines += [
         "",
         "## 研发资本化审查",
         "",
-        "| 项目 | 数值 | 页码/状态 |",
-        "| --- | ---: | --- |",
-        f"| 本期资本化研发 $C$ | {_w(f.get('C_yuan'))} 万元 | {_page_str(f.get('C_page'))} |",
+        "| 项目 | 抽取值 | 计入还原 | 来源 | 状态 |",
+        "| --- | ---: | ---: | --- | --- |",
+        f"| 本期资本化研发 $C$ | {_w(f.get('C_yuan'))} 万元 | {_w(f.get('C_yuan'))} 万元 | {_page_str(f.get('C_page'))} | 已采信 |",
     ]
     if isinstance(r, dict):
         lines.append(
-            f"| 资本化研发 / 研发投入 $\\kappa$ | {_pct(r.get('kappa'))} | — |"
+            f"| 资本化研发 / 研发投入 $\\kappa$ | {_pct(r.get('kappa'))} | — | 计算值 | — |"
         )
     lines.append(
-        f"| 摊销 $A$ | 抽取 {_w(f.get('A_yuan'))} 万元 / 计入还原 {_w(a_applied)} 万元 | {a_note}；{_page_str(f.get('A_page'))} |"
+        f"| 摊销 $A$ | {_w(f.get('A_yuan'))} 万元 | {_w(a_applied)} 万元 | {_page_str(f.get('A_page'))} | {a_note} |"
     )
     if isinstance(r, dict):
         lines.append(
-            f"| 研发投入强度 $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} | — |"
+            f"| 研发投入强度 $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} | — | 计算值 | — |"
         )
     if not a_accepted and f.get("A_yuan") is not None:
         lines += [
@@ -513,7 +513,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
         lines += ["", "### 资本化依据", ""]
         page = f.get("policy_page")
         if page not in {None, "", "—"}:
-            lines.append(f"政策摘要（第 {page} 页；全文见「关键事实与来源」）：")
+            lines.append(f"资本化政策（第 {page} 页；原文见「关键事实与来源」）：")
         lines.append(_policy_brief(policy))
         lines.append(
             f"本期情况：资本化研发 {_w(f.get('C_yuan'))} 万元"
@@ -549,9 +549,7 @@ def _to_markdown(p: dict[str, Any]) -> str:
     if _inquiry_empty(inquiry):
         lines += [
             "",
-            "## 年报问询",
-            "",
-            "本年年报正文中，未披露与政府补助或研发资本化有关的问询及回复。",
+            "## 年报问询：未发现与政府补助或研发资本化直接相关的问询及回复。",
             "",
         ]
     else:

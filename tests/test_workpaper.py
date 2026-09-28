@@ -50,8 +50,8 @@ def _anluo_payload() -> dict:
 
 def test_adjusted_table_uses_short_band_meanings():
     md = _to_markdown(_anluo_payload())
-    assert "口径" in md
-    assert "不能判断对补助依赖高低" not in md or "核心还原" in md
+    assert "| 项目 | 数值 | 来源 | 用途 |" in md
+    assert "| 项目 | 抽取值 | 计入还原 | 来源 | 状态 |" in md
     assert "### 综合判断" not in md
     assert "综合判断：" not in md
     assert md.index("## 基础数据") < md.index("## 政府补助审查") < md.index("## 研发资本化审查")
@@ -64,12 +64,12 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "## 调整后" not in md
     assert "\n## 资本化依据\n" not in md
     assert "### 资本化依据" in md
-    assert "政策摘要（第 135 页" in md
-    assert "开发阶段满足资本化条件" in md
+    assert "资本化政策（第 135 页" in md
+    assert "研究阶段支出计入当期损益" in md
     assert "未摘到与补助或资本化有关的问询回复" not in md
     assert "## 年报问询" in md
-    assert "未披露与政府补助或研发资本化有关的问询及回复" in md
-    assert "程序核对通过，没有需要人工补看的抽取或对账问题" in md
+    assert "未发现与政府补助或研发资本化直接相关的问询及回复" in md
+    assert "核对状态：已通过｜无需人工核验" in md
     assert "## 待人工核验" not in md
     assert "## 年报中的问询回复" not in md
     assert "不是检索全部监管问询" not in md
@@ -86,11 +86,11 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "## 指标说明" not in md
     assert "## 事实出处" not in md
     assert "## 关键事实与来源" in md
-    assert "### 其他备查" not in md
-    assert "其他备查：" in md
+    assert "其他备查：" not in md
+    assert "其他相关信息：" in md
     assert "备查、不计入还原" not in md
-    assert "计入损益补助合计" not in md or "计入当期损益的政府补助" in md
-    assert "| 非经常性补助 $S_{\\mathrm{nr}}$ | 1,725.0 万元 | 核心还原；第 232 页 |" in md
+    assert "计入当期损益的政府补助" in md
+    assert "| 非经常性补助 $S_{\\mathrm{nr}}$ | 1,725.0 万元 | 第 232 页 | 核心还原 |" in md
     assert "页码/含义" not in md
     assert "### 占账面比例" not in md
     assert "### 影响指标" not in md
@@ -155,7 +155,7 @@ def test_fallback_synthesis_uses_table_bands():
     assert "缩小了亏损" in table
     assert "本期研发支出均费用化" not in table
     assert "本期未发生研发支出资本化" in table
-    assert "未发现资本化" not in table
+    assert "因此不存在因研发资本化导致的当期费用确认后移" not in table
     assert "自身经营" not in table
     assert "试算" in table
     text = fallback_synthesis(facts)
@@ -257,7 +257,7 @@ def test_workpaper_contains_contrast_block():
     assert "递延收益—政府补助期末余额：未抽出，不推断" in md
     assert md.count("递延收益—政府补助期末余额") == 1
     assert "D_pl" not in md and "$D_{\\mathrm{pl}}$" not in md
-    assert "备查：" not in md.replace("其他备查：", "")
+    assert "备查：" not in md.replace("其他相关信息：", "")
     meaning = indicator_meanings(
         {"P_star": 1.0, "P": 10.0, "D_S": 0.05, "D_S_R": 0.01, "kappa": 0.0, "rho_star": 0.1, "D_pl": 0.69, "D_S_distorted": False},
         {"P": 10.0},
@@ -375,7 +375,7 @@ def test_project_rounding_note_added_when_display_sum_differs():
     ]
     md = _to_markdown(payload)
     assert "注：项目行展示值之和与合计存在 0.1 万元差异，系展示值四舍五入造成。" in md
-    assert "| 项目A | 2,913.7 万元 | 第 11 页 |" in md
+    assert "| 项目A | 2,913.7 万元 | 第 11 页 | 补助结构 |" in md
 
 
 def test_page_references_normalized_in_citations():
