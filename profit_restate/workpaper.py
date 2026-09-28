@@ -293,37 +293,30 @@ def _evidence_lines(f: dict[str, Any], cites: list[Any]) -> list[str]:
     return lines
 
 
-def _to_markdown(p: dict[str, Any]) -> str:
-    t = p.get("totals") or {}
-    f = p.get("footnote") or {}
-    r = p.get("restate")  # may be None when inputs incomplete / blocked
-    c = p.get("checker") or {}
-    cites = p.get("citations") or []
-    pending = pending_from_checker_dict(c)
+def grant_contrast_material(restate: dict[str, Any] | None, footnote: dict[str, Any] | None = None) -> bool:
+    """对照表只在计入损益口径相对利润有信息量时展开。不用「差额≥1000万」单判。"""
+    r = restate or {}
+    f = footnote or {}
+    p = r.get("P")
+    s_nr = r.get("S_nr", f.get("S_nr_yuan"))
+    s_pl = r.get("S_pl", f.get("pl_grant_total_yuan"))
+    d_pl = r.get("D_pl")
+    try:
+        if d_pl is not None and float(d_pl) >= 0.20:
+            return True
+    except (TypeError, ValueError):
+        pass
+    if s_nr is None or s_pl is None or p is None:
+        return False
+    try:
+        diff = abs(float(s_pl) - float(s_nr))
+        denom = max(abs(float(p)), 1.0)
+    except (TypeError, ValueError):
+        return False
+    return (diff / denom) >= 0.10
 
-    lines = [
-        f"# 科创企业盈利质量审查底稿 · {_issuer_heading(p.get('name'), p['code'], p['year'])}",
-        "",
-        f"- 数据来源（合计）：{_source_label(t.get('source'))}",
-        "",
-        "## 调整前",
-        "",
-        "| 字段 | 万元 |",
-        "| --- | ---: |",
-        f"| 利润总额 $P$ | {_w(t.get('P'))} |",
-        f"| 营业收入 $R$ | {_w(t.get('R'))} |",
-        f"| 费用化研发 $E$ | {_w(t.get('E'))} |",
-        "",
-        "",
-        "## 调整项（附注层）",
-        "",
-        "| 字段 | 万元 | 页码/说明 |",
-        "| --- | ---: | --- |",
-        f"| 非经常补助 $S_{{\\mathrm{{nr}}}}$ | {_w(f.get('S_nr_yuan'))} | {_page_str(f.get('S_nr_page'))} |",
-        f"| 本期资本化 $C$ | {_w(f.get('C_yuan'))} | {_page_str(f.get('C_page'))} |",
-        f"| 摊销 $A$（抽出） | {_w(f.get('A_yuan'))} | {_page_str(f.get('A_page'))} |",
-    ]
 
+def _amort_status(r: dict[str, Any] | None, f: dict[str, Any]) -> tuple[Any, bool, str]:
     if isinstance(r, dict) and "A_applied" in r:
         a_applied = r.get("A_applied")
         a_accepted = bool(r.get("A_accepted", True))
@@ -331,13 +324,14 @@ def _to_markdown(p: dict[str, Any]) -> str:
         a_extracted = f.get("A_yuan")
         a_applied = a_extracted if a_extracted is not None else 0
         a_accepted = True
-    a_note = "已采信" if a_accepted else "未采信，不加回"
-    lines.append(f"| 摊销计入还原 | {_w(a_applied)} | {a_note} |")
-    # 备查递延：优先「与资产相关计入其他收益」，否则负债项目转入
+    return a_applied, a_accepted, ("已采信" if a_accepted else "未采信，不加回")
+
+
+def _deferred_structure(f: dict[str, Any]) -> tuple[Any, str]:
     deferred_amt = f.get("asset_related_other_income_yuan")
     if deferred_amt is not None:
         dp = f.get("asset_related_other_income_page")
-        deferred_note = f"{_page_str(dp)}；与资产相关计入其他收益" if dp is not None else "与资产相关计入其他收益"
+        note = f"{_page_str(dp)}；与资产相关计入其他收益" if dp is not None else "与资产相关计入其他收益"
         other = f.get("deferred_transfer_yuan")
         if other is not None:
             try:
@@ -345,140 +339,157 @@ def _to_markdown(p: dict[str, Any]) -> str:
             except (TypeError, ValueError):
                 differs = True
             if differs:
-                deferred_note += "；负债项目转入口径仅见事实出处"
-    else:
-        deferred_amt = f.get("deferred_transfer_yuan")
-        deferred_note = _page_str(f.get("deferred_page"))
+                note += "；负债项目转入口径仅见事实出处"
+        return deferred_amt, note
+    return f.get("deferred_transfer_yuan"), _page_str(f.get("deferred_page"))
+
+
+def _project_block(f: dict[str, Any]) -> list[str]:
+    projects = f.get("grant_projects") or []
+    pl_total, s_nr = f.get("pl_grant_total_yuan"), f.get("S_nr_yuan")
+    lines = ["", "### 补助结构", ""]
+    if not projects:
+        lines.append("附注未单列项目明细。")
+        return lines
+    lines += ["| 项目 | 金额（万元） | 页码 |", "| --- | ---: | --- |"]
+    for g in projects:
+        lines.append(
+            f"| {g.get('name','')} | {_w(g.get('amount_yuan'))} | {_page_str(g.get('page'))} |"
+        )
+    ref_total = pl_total if pl_total is not None else s_nr
+    if ref_total is not None:
+        try:
+            disp_sum = sum(
+                wan_round(yuan_to_wan(float(g.get("amount_yuan") or 0.0)))
+                for g in projects
+            )
+            diff = round(disp_sum - wan_round(yuan_to_wan(float(ref_total))), 1)
+        except (TypeError, ValueError):
+            diff = 0.0
+        if abs(diff) >= 0.05:
+            lines += [
+                "",
+                f"*注：项目行展示值之和与合计存在 {abs(diff):,.1f} 万元差异，系展示值四舍五入造成。*",
+            ]
+    return lines
+
+
+def _to_markdown(p: dict[str, Any]) -> str:
+    t = p.get("totals") or {}
+    f = p.get("footnote") or {}
+    r = p.get("restate")
+    c = p.get("checker") or {}
+    cites = p.get("citations") or []
+    pending = pending_from_checker_dict(c)
+    a_applied, a_accepted, a_note = _amort_status(r if isinstance(r, dict) else None, f)
+    meaning = indicator_meanings(r, t) if isinstance(r, dict) else {}
+    show_contrast = isinstance(r, dict) and grant_contrast_material(r, f)
+
+    lines = [
+        f"# 科创企业盈利质量审查底稿 · {_issuer_heading(p.get('name'), p['code'], p['year'])}",
+        "",
+        f"- 数据来源（合计）：{_source_label(t.get('source'))}",
+        "",
+        "## 基础数据",
+        "",
+        "| 指标 | 万元 |",
+        "| --- | ---: |",
+        f"| 利润总额 $P$ | {_w(t.get('P'))} |",
+        f"| 营业收入 $R$ | {_w(t.get('R'))} |",
+        f"| 费用化研发 $E$ | {_w(t.get('E'))} |",
+        "",
+        "## 政府补助审查",
+        "",
+        "### 还原用指标",
+        "",
+        "| 指标 | 值 | 页码/含义 |",
+        "| --- | ---: | --- |",
+        f"| 非经常性补助 $S_{{\\mathrm{{nr}}}}$ | {_w(f.get('S_nr_yuan'))} 万元 | {_page_str(f.get('S_nr_page'))}；还原扣除项 |",
+    ]
+    if isinstance(r, dict):
+        lines.append(
+            f"| 非经常性补助 / 利润 $D_{{S}}$ | {_pct(r.get('D_S'))} | {meaning.get('D_S', '')} |"
+        )
+        lines.append(
+            f"| 非经常性补助 / 收入 $D_{{S}}^{{R}}$ | {_pct(r.get('D_S_R'))} | {meaning.get('D_S_R', '')} |"
+        )
+    lines += _project_block(f)
+
+    deferred_amt, deferred_note = _deferred_structure(f)
     pl_total, pl_page = f.get("pl_grant_total_yuan"), f.get("pl_grant_page")
-    s_nr, s_nr_page = f.get("S_nr_yuan"), f.get("S_nr_page")
+    lines += ["", "### 备查（不改变还原）", ""]
     pl_page_s = f"（{_page_str(pl_page)}）" if pl_page not in {None, "", "—"} else ""
-    s_nr_page_s = f"（{_page_str(s_nr_page)}）" if s_nr_page not in {None, "", "—"} else ""
-    beicha = ["", "### 备查信息", ""]
-    beicha.append(
-        f"- 计入损益补助合计：{_w(pl_total)} 万元{pl_page_s}；不计入还原"
-        if pl_total is not None
-        else "- 计入损益补助合计：—；不计入还原"
-    )
-    beicha.append(
-        f"- 非经常补助：{_w(s_nr)} 万元{s_nr_page_s}；还原用此口径"
-        if s_nr is not None
-        else "- 非经常补助：—；还原用此口径"
-    )
-    deferred_line = f"- 递延转入：{_w(deferred_amt)} 万元"
-    if deferred_note and deferred_note != "—":
-        deferred_line += f"（{deferred_note}）"
-    beicha.append(deferred_line)
-    bal = f.get("deferred_balance_yuan")
-    bal_page = f.get("deferred_balance_page")
-    if bal is None:
-        beicha.append("- 递延收益—政府补助期末余额：未抽出，不推断")
+    if pl_total is not None:
+        lines.append(f"- 计入损益补助合计：{_w(pl_total)} 万元{pl_page_s}；不计入还原")
     else:
+        lines.append("- 计入损益补助合计：—；不计入还原")
+    dline = f"- 递延转入：{_w(deferred_amt)} 万元"
+    if deferred_note and deferred_note != "—":
+        dline += f"（{deferred_note}）"
+    lines.append(dline)
+    bal = f.get("deferred_balance_yuan")
+    if bal is None:
+        lines.append("- 递延收益—政府补助期末余额：未抽出，不推断")
+    else:
+        bal_page = f.get("deferred_balance_page")
         bal_page_s = f"（{_page_str(bal_page)}）" if bal_page not in {None, "", "—"} else ""
-        beicha.append(f"- 递延收益—政府补助期末余额：{_w(bal)} 万元{bal_page_s}")
+        lines.append(f"- 递延收益—政府补助期末余额：{_w(bal)} 万元{bal_page_s}")
     unearned = f.get("unearned_grant_yuan")
     if unearned is not None:
         u_page = f.get("unearned_grant_page")
         u_page_s = f"（{_page_str(u_page)}）" if u_page not in {None, "", "—"} else ""
-        beicha.append(
+        lines.append(
             f"- 尚未满足政府补助条件的款项：{_w(unearned)} 万元{u_page_s}；不并入递延余额、不计入还原"
         )
     vat = f.get("vat_refund_yuan")
     if vat is not None:
         vat_page = f.get("vat_refund_page")
         vat_page_s = f"（{_page_str(vat_page)}）" if vat_page not in {None, "", "—"} else ""
-        beicha.append(f"- 增值税返还（附注单列）：{_w(vat)} 万元{vat_page_s}；不计入还原")
-    beicha.append("")
-    lines += beicha
+        lines.append(f"- 增值税返还（附注单列）：{_w(vat)} 万元{vat_page_s}；不计入还原")
+
+    if show_contrast:
+        lines += [
+            "",
+            "### 敏感性对照（补充分析，不改变核心还原）",
+            "",
+            "| 指标 | 值 | 含义 |",
+            "| --- | ---: | --- |",
+            f"| 计入损益补助 / 利润 | {_pct(r.get('D_pl'))} | {meaning.get('D_pl', '')} |",
+            f"| 当年递延转入 / 利润 | {_pct(r.get('D_def'))} | {meaning.get('D_def', '')} |",
+            "",
+            "对照利润见「综合调整结果」：同一套资本化调整下，将扣除项由非经常性补助换成计入损益合计。",
+        ]
+
+    lines += [
+        "",
+        "## 研发资本化审查",
+        "",
+        "### 还原用指标",
+        "",
+        "| 指标 | 值 | 页码/含义 |",
+        "| --- | ---: | --- |",
+        f"| 本期资本化研发 $C$ | {_w(f.get('C_yuan'))} 万元 | {_page_str(f.get('C_page'))}；还原时计入费用 |",
+        f"| 摊销 $A$（抽出） | {_w(f.get('A_yuan'))} 万元 | {_page_str(f.get('A_page'))} |",
+        f"| 摊销计入还原 | {_w(a_applied)} 万元 | {a_note} |",
+    ]
+    if isinstance(r, dict):
+        lines.append(
+            f"| 本期资本化研发 / 研发投入 $\\kappa$ | {_pct(r.get('kappa'))} | {meaning.get('kappa', '')} |"
+        )
+        lines.append(
+            f"| 研发投入强度 $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} | {meaning.get('rho_star', '')} |"
+        )
     if not a_accepted and f.get("A_yuan") is not None:
         lines += [
+            "",
             (
                 f"> 抽出摊销 {_w(f.get('A_yuan'))} 万元未采信，不加入还原；"
                 "「抽出」列保留原值便于回查，还原按不加回摊销计算。"
             ),
-            "",
-        ]
-    lines += [
-        "",
-        "## 项目级补助",
-        "",
-    ]
-    projects = f.get("grant_projects") or []
-    if not projects:
-        lines.append("无")
-    else:
-        lines.append("| 项目 | 金额（万元） | 页码 |")
-        lines.append("| --- | ---: | --- |")
-        for g in projects:
-            lines.append(
-                f"| {g.get('name','')} | {_w(g.get('amount_yuan'))} | {_page_str(g.get('page'))} |"
-            )
-        ref_total = pl_total if pl_total is not None else s_nr
-        if ref_total is not None:
-            try:
-                disp_sum = sum(
-                    wan_round(yuan_to_wan(float(g.get("amount_yuan") or 0.0)))
-                    for g in projects
-                )
-                diff = round(disp_sum - wan_round(yuan_to_wan(float(ref_total))), 1)
-            except (TypeError, ValueError):
-                diff = 0.0
-            if abs(diff) >= 0.05:
-                lines += [
-                    "",
-                    f"*注：项目行展示值之和与合计存在 {abs(diff):,.1f} 万元差异，系展示值四舍五入造成。*",
-                ]
-
-    lines += [
-        "",
-        "## 调整后",
-        "",
-    ]
-
-    if isinstance(r, dict) and r.get("P_star") is not None:
-        meaning = indicator_meanings(r, t)
-        lines += [
-            "| 指标 | 值 | 含义 |",
-            "| --- | ---: | --- |",
-            f"| 调整后利润 | {_w(r.get('P_star'))} 万元 | {meaning['P_star']} |",
-            f"| 非经常补助 / 利润 | {_pct(r.get('D_S'))} | {meaning['D_S']} |",
-            f"| 非经常补助 / 收入 | {_pct(r.get('D_S_R'))} | {meaning['D_S_R']} |",
-            f"| 本期资本化研发 / 研发投入 | {_pct(r.get('kappa'))} | {meaning['kappa']} |",
-            f"| 研发投入强度 | {_pct(r.get('rho_star'))} | {meaning['rho_star']} |",
-            "",
-        ]
-        lines += [
-            "### 补充分析：政府补助敏感性对照（不改变核心还原）",
-            "",
-            "| 指标 | 值 | 含义 |",
-            "| --- | ---: | --- |",
-            f"| 计入损益补助 / 利润 | {_pct(r.get('D_pl'))} | {meaning['D_pl']} |",
-            f"| 当年递延转入 / 利润 | {_pct(r.get('D_def'))} | {meaning['D_def']} |",
-            f"| 对照利润（全额扣除计入损益补助） | {_w(r.get('P_star_pl'))} 万元 | {meaning['P_star_pl']} |",
-            "",
-        ]
-        table_syn = (p.get("synthesis") or "").strip()
-        if not table_syn:
-            table_syn = "已还原指标，但核心结论未生成。"
-        table_syn = _norm_pages(table_syn)
-        if table_syn.startswith("综合判断"):
-            table_syn = table_syn.split("：", 1)[-1].lstrip()
-        lines += [table_syn, ""]
-    else:
-        lines += [
-            "**无法还原（输入不全）** — 核对器已拦截或缺必要字段；见「待人工核验」。",
-            "",
         ]
 
-    if not pending:
-        lines += ["", "", "## 待人工核验：无", ""]
-    else:
-        lines += ["", "", "## 待人工核验", ""]
-        for item in pending:
-            lines.append(f"- **{item_name(item)}**：{_norm_pages(item_detail(item))}")
-        lines.append("")
-
-    lines += ["", "## 资本化依据", ""]
     policy = str(f.get("policy_text") or "").strip()
+    lines += ["", "### 资本化依据", ""]
     if policy:
         note = _page_note(f.get("policy_page"))
         if note:
@@ -487,7 +498,45 @@ def _to_markdown(p: dict[str, Any]) -> str:
     else:
         lines.append("无")
 
-    lines += ["", "", "## 年报中的问询回复", ""]
+    lines += ["", "## 综合调整结果", ""]
+    if isinstance(r, dict) and r.get("P_star") is not None:
+        lines += [
+            "| 项目 | 万元 |",
+            "| --- | ---: |",
+            f"| 利润总额 $P$ | {_w(t.get('P'))} |",
+            f"| $-$ 非经常性补助 $S_{{\\mathrm{{nr}}}}$ | {_w(f.get('S_nr_yuan'))} |",
+            f"| $-$ 本期资本化研发 $C$ | {_w(f.get('C_yuan'))} |",
+            f"| $+$ 采信摊销 $A$ | {_w(a_applied)} |",
+            f"| 调整后利润 $P^{{\\ast}}$ | {_w(r.get('P_star'))} |",
+        ]
+        if r.get("P_star_pl") is not None and (show_contrast or r.get("S_pl") is not None):
+            if show_contrast:
+                lines += [
+                    f"| 对照利润（扣除计入损益补助，含 $C$、$A$） | {_w(r.get('P_star_pl'))} |",
+                ]
+        lines += ["", f"{meaning.get('P_star', '')}。"]
+        table_syn = (p.get("synthesis") or "").strip()
+        if not table_syn:
+            table_syn = "已还原指标，但核心结论未生成。"
+        table_syn = _norm_pages(table_syn)
+        if table_syn.startswith("综合判断"):
+            table_syn = table_syn.split("：", 1)[-1].lstrip()
+        lines += ["", table_syn, ""]
+    else:
+        lines += [
+            "**无法还原（输入不全）** — 核对器已拦截或缺必要字段；见「待人工核验」。",
+            "",
+        ]
+
+    if not pending:
+        lines += ["", "## 待人工核验：无", ""]
+    else:
+        lines += ["", "## 待人工核验", ""]
+        for item in pending:
+            lines.append(f"- **{item_name(item)}**：{_norm_pages(item_detail(item))}")
+        lines.append("")
+
+    lines += ["", "## 年报中的问询回复", ""]
     inquiry = f.get("inquiry_text")
     if _inquiry_empty(inquiry):
         lines.append("无")

@@ -29,11 +29,10 @@ PROMPT_TABLE = (
     "调整后利润X万元、是盈利还是亏损，非经常补助与本期资本化是否改变盈亏方向，"
     "研发费用是当期消化还是资本化后移；零资本化时写「本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移」；"
     "禁止用「自身经营」一类超出数据范围的表述。"
-    "第二段以「关注事项：」开头，若计入当期损益的政府补助与非经常补助差一大截，必须写出"
-    "计入当期损益的政府补助合计X万元、占利润Y%，"
-    "即使扣除全部计入损益补助，对照利润为Z万元，说明利润对政府补助是否敏感；"
-    "若有递延收益—政府补助期末余额，可补一句存量提示：余额为X万元，不计入核心还原，不据此推断未来利润；"
-    "并写明该对照不改变核心还原，还原仍只扣非经常。"
+    "第二段以「关注事项：」开头，分「政府补助方面」「研发资本化方面」。"
+    "仅当计入损益与非经常差相对利润较大或计入损益占利润较高时，才写合计X万元、占利润Y%及对照不改变还原；"
+    "两套接近则写补助不是本期主要调整因素。"
+    "资本化方面写本期是否资本化及占研发投入；零资本化写本期未发生研发支出资本化。"
     "禁止用「利润表政府补助合计」这一说法。"
     "禁止只用「并非撑起账面盈利」一类句子带过关注事项。"
     "禁止按指标逐条复述表格，禁止重复粘贴「含义」列原句。"
@@ -100,13 +99,22 @@ def _sign(x: Any) -> str:
     return "亏" if n < 0 else "盈"
 
 
-def _two_subsidy_gap_large(s_nr: float | None, s_pl: float | None, p: float | None) -> bool:
-    """|S_pl-S_nr|/max(|P|,1)≥10% or abs diff≥1000万."""
+def _two_subsidy_gap_large(
+    s_nr: float | None,
+    s_pl: float | None,
+    p: float | None,
+    d_pl: float | None = None,
+) -> bool:
+    """相对利润有信息量才视为差一大截；不用「差额≥1000万」单判。"""
+    if d_pl is not None:
+        try:
+            if float(d_pl) >= 0.20:
+                return True
+        except (TypeError, ValueError):
+            pass
     if s_nr is None or s_pl is None:
         return False
     diff = abs(float(s_pl) - float(s_nr))
-    if diff >= 10_000_000:  # 1000万
-        return True
     denom = max(abs(float(p)) if p is not None else 0.0, 1.0)
     return (diff / denom) >= 0.10
 
@@ -148,7 +156,7 @@ def synthesis_facts(
         p_star_pl = p_f - pl_f
     if d_pl is None and p_f not in {None, 0.0} and pl_f is not None:
         d_pl = pl_f / p_f
-    gap = _two_subsidy_gap_large(s_f, pl_f, p_f)
+    gap = _two_subsidy_gap_large(s_f, pl_f, p_f, d_pl)
     return {
         "公司": title,
         "账面利润_万元": _wan(p),
@@ -175,28 +183,40 @@ def synthesis_facts(
 
 
 def _layer2_pl_sentence(facts: dict[str, Any]) -> str:
-    """关注事项：计入损益口径的压力测试对照；不改变核心还原。"""
-    if not facts.get("两套补助是否差一大截"):
-        return ""
-    pl = facts.get("计入损益补助_万元") or "—"
-    share = facts.get("计入损益占利润") or "—"
-    p_pl = facts.get("对照利润_万元") or "—"
-    if facts.get("对照符号") == "亏":
-        conclusion = f"对照利润转为亏损（{p_pl}万元）"
-    else:
-        conclusion = f"对照利润仍为正（{p_pl}万元）"
-    text = (
-        f"关注事项：计入当期损益的政府补助合计{pl}万元，占利润{share}；"
-        f"即使扣除全部计入损益补助，{conclusion}。"
-        "该对照为压力测试口径，不改变核心还原，还原仍只扣非经常补助。"
-    )
-    bal = facts.get("递延余额_万元")
-    if bal not in {None, "—"}:
-        text += (
-            f"期末递延收益—政府补助余额{bal}万元，属存量，不计入核心还原，"
-            "不据此推断未来利润。"
+    """关注事项按两条审查方向分写。"""
+    grant = ""
+    if facts.get("两套补助是否差一大截"):
+        pl = facts.get("计入损益补助_万元") or "—"
+        share = facts.get("计入损益占利润") or "—"
+        p_pl = facts.get("对照利润_万元") or "—"
+        if facts.get("对照符号") == "亏":
+            conclusion = f"对照利润转为亏损（{p_pl}万元）"
+        else:
+            conclusion = f"对照利润仍为正（{p_pl}万元）"
+        grant = (
+            f"政府补助方面：计入当期损益的政府补助合计{pl}万元，占利润{share}；"
+            f"同一套资本化调整下全额扣除后{conclusion}。"
+            "该对照不改变核心还原，还原仍只扣非经常补助。"
         )
-    return text
+        bal = facts.get("递延余额_万元")
+        if bal not in {None, "—"}:
+            grant += (
+                f"期末递延收益—政府补助余额{bal}万元，属存量，不计入核心还原，"
+                "不据此推断未来利润。"
+            )
+    else:
+        grant = "政府补助方面：两套补助口径接近或占利润不高，不是本期主要调整因素。"
+    c = _num(facts.get("本期资本化_万元"))
+    if c is None or abs(c) < 0.05:
+        capex = (
+            "研发资本化方面：本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移。"
+        )
+    else:
+        capex = (
+            f"研发资本化方面：本期资本化{facts.get('本期资本化_万元')}万元，"
+            f"占研发投入{facts.get('资本化占研发') or '—'}，已按规则计回费用。"
+        )
+    return "关注事项：" + grant + capex
 
 
 def fallback_table_synthesis(facts: dict[str, Any]) -> str:
@@ -271,18 +291,6 @@ def fallback_synthesis(facts: dict[str, Any]) -> str:
     layer2 = _layer2_pl_sentence(facts)
     if layer2:
         text += layer2
-    elif pl is not None and s is not None and abs(pl - s) > 0.1:
-        # small gap: still note口径并列 without the mandatory layer-2 numbers
-        text += "计入当期损益的政府补助合计与非经常口径不一致，扣除仍按非经常补助，不作改数凑平。"
-    if c is None or abs(c) < 0.05:
-        text += "本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移。"
-    else:
-        text += (
-            f"本期资本化{facts['本期资本化_万元']}万元，"
-            f"占研发投入{facts.get('资本化占研发') or '—'}，已按规则计回费用。"
-        )
-        if facts.get("摊销已采信") is False:
-            text += f"抽出摊销{facts.get('摊销抽出_万元')}万元未采信，摊销加回尚未计入。"
     if facts.get("研发占收入") not in {None, "—"}:
         text += f"还原后研发投入强度为{facts['研发占收入']}。"
     pending = [str(x) for x in (facts.get("待人工") or []) if x]

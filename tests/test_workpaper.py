@@ -58,11 +58,16 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "很高。高强度研发与当期亏损同时存在" in md
     assert "### 综合判断" not in md
     assert "综合判断：" not in md
-    assert md.index("## 调整项") < md.index("## 项目级补助") < md.index("## 调整后")
-    assert md.index("## 调整后") < md.index("## 待人工核验") < md.index("## 资本化依据")
-    assert md.index("## 资本化依据") < md.index("## 年报中的问询回复") < md.index("## 事实出处")
+    assert md.index("## 基础数据") < md.index("## 政府补助审查") < md.index("## 研发资本化审查")
+    assert md.index("## 研发资本化审查") < md.index("## 综合调整结果") < md.index("## 待人工核验")
+    assert md.index("### 资本化依据") < md.index("## 年报中的问询回复")
+    assert md.index("## 年报中的问询回复") < md.index("## 事实出处")
     assert md.index("## 事实出处") < md.index("## 盈利质量审查")
-    assert "## 资本化依据" in md
+    assert "## 调整项" not in md
+    assert "## 项目级补助" not in md
+    assert "## 调整后" not in md
+    assert "\n## 资本化依据\n" not in md
+    assert "### 资本化依据" in md
     assert "摘自年报第 135 页" in md
     assert "开发阶段满足资本化条件" in md
     assert "未摘到与补助或资本化有关的问询回复" not in md
@@ -74,7 +79,6 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "eastmoney_tabular" not in md
     assert "## 盈利质量审查" in md
     assert "简要参考意见" not in md
-    assert "## 调整前" in md
     assert "不经模型" not in md
     assert "2023年报" in md
     assert "研发投入很高" in md
@@ -82,18 +86,14 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "## 指标说明" not in md
     assert "## 事实出处" in md
     assert "另列" not in md
-    assert "### 备查信息" in md
+    assert "### 备查（不改变还原）" in md
     assert "备查、不计入还原" not in md
     assert "计入损益补助合计：1,872.2 万元（第 230 页）；不计入还原" in md
-    assert "非经常补助：1,725.0 万元（第 232 页）；还原用此口径" in md
-    assert "| 非经常补助 $S_{\\mathrm{nr}}$ | 1,725.0 | 第 232 页 |" in md
-    # 调整后主表用中文业务名；展示层不再出现 D_S / kappa / P* 符号
-    assert "调整后利润" in md
-    assert "非经常补助 / 利润" in md
-    assert "本期资本化研发 / 研发投入" in md
-    assert "$D_S$" not in md
-    assert "\\kappa" not in md
-    assert "P^{\\ast}" not in md
+    assert "| 非经常性补助 $S_{\\mathrm{nr}}$ | 1,725.0 万元 | 第 232 页；还原扣除项 |" in md
+    assert "调整后利润 $P^{\\ast}$" in md
+    assert "本期资本化研发 / 研发投入 $\\kappa$" in md
+    assert "## 调整前" not in md
+    assert "## 基础数据" in md
 
 
 def test_beicha_marks_deferred_measure_used():
@@ -217,28 +217,38 @@ def _jimi_like_facts() -> dict:
 
 def test_workpaper_contains_contrast_block():
     payload = _anluo_payload()
+    payload["totals"]["P"] = 133_170_331.94
+    payload["footnote"].update(
+        {
+            "S_nr_yuan": 22_872_811.93,
+            "pl_grant_total_yuan": 91_501_456.78,
+            "asset_related_other_income_yuan": 29_136_652.32,
+        }
+    )
     payload["restate"].update(
         {
-            "S_pl": 18_722_364.26,
-            "P_star_pl": -197_188_000 - 18_722_364.26,
-            "D_pl": 18_722_364.26 / 197_188_000,
-            "D_def": None,
+            "P": 133_170_331.94,
+            "P_star": 110_297_520.01,
+            "S_nr": 22_872_811.93,
+            "S_pl": 91_501_456.78,
+            "P_star_pl": 41_668_875.16,
+            "D_S": 0.172,
+            "D_S_distorted": False,
+            "D_pl": 91_501_456.78 / 133_170_331.94,
+            "D_def": 29_136_652.32 / 133_170_331.94,
         }
     )
     md = _to_markdown(payload)
-    assert "### 补充分析：政府补助敏感性对照（不改变核心还原）" in md
+    assert "## 政府补助审查" in md
+    assert "## 研发资本化审查" in md
+    assert md.index("## 政府补助审查") < md.index("## 研发资本化审查") < md.index("## 综合调整结果")
+    assert "### 敏感性对照（补充分析，不改变核心还原）" in md
     assert "计入损益补助 / 利润" in md
-    assert "对照利润（全额扣除计入损益补助）" in md
+    assert "对照利润（扣除计入损益补助，含 $C$、$A$）" in md
     assert "递延收益—政府补助期末余额：未抽出，不推断" in md
-    # 余额只在备查出现一次，不在对照区重复
     assert md.count("递延收益—政府补助期末余额") == 1
-    # 非经常补助/利润只在核心还原表出现一次，对照表不重复
-    assert md.count("非经常补助 / 利润") == 1
-    # 展示层不出现对照区符号
     assert "D_pl" not in md and "$D_{\\mathrm{pl}}$" not in md
-    assert "P^{\\ast}_{\\mathrm{pl}}" not in md
     assert "备查：" not in md
-    # D_pl meanings for high band
     meaning = indicator_meanings(
         {"P_star": 1.0, "P": 10.0, "D_S": 0.05, "D_S_R": 0.01, "kappa": 0.0, "rho_star": 0.1, "D_pl": 0.69, "D_S_distorted": False},
         {"P": 10.0},
@@ -265,6 +275,33 @@ def test_workpaper_contains_contrast_block():
     assert "21.9%" not in meaning_pl["D_def"]
     assert "不在核心还原扣除项" in meaning_pl["D_def"]
     assert "有一定支撑" not in meaning_pl["D_def"]
+
+
+def test_fosun_like_skips_grant_contrast_table():
+    payload = _anluo_payload()
+    payload.update({"code": "600196", "year": 2025, "name": "复星医药"})
+    payload["totals"]["P"] = 5_111_983_000
+    payload["footnote"].update(
+        {"S_nr_yuan": 154_940_000, "pl_grant_total_yuan": 169_803_000, "C_yuan": 1_900_000_000}
+    )
+    payload["restate"].update(
+        {
+            "P": 5_111_983_000,
+            "S_nr": 154_940_000,
+            "S_pl": 169_803_000,
+            "C": 1_900_000_000,
+            "P_star": 3_880_316_000,
+            "D_S": 0.030,
+            "D_S_distorted": False,
+            "D_pl": 0.033,
+            "kappa": 0.321,
+        }
+    )
+    md = _to_markdown(payload)
+    assert "### 敏感性对照" not in md
+    assert "对照利润（扣除计入损益补助" not in md
+    assert "## 研发资本化审查" in md
+    assert md.index("### 资本化依据") < md.index("## 综合调整结果")
 
 
 def test_beicha_deferred_balance_when_extracted():
