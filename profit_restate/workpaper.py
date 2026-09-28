@@ -19,8 +19,6 @@ from profit_restate.judgment import (
     render_grant_item,
 )
 from profit_restate.paths import OUT, wan_round, yuan_to_wan
-from profit_restate.restate import d_pl_band
-
 
 def _issuer_heading(name: object, code: object, year: object) -> str:
     """公司名与代码并排；无真实公司名（空或与代码相同）时只写代码，避免 300328（300328）。"""
@@ -54,131 +52,6 @@ def _pct(x: float | None) -> str:
         return "—"
     return f"{x * 100:.1f}%"
 
-
-def _band(value: float, edges: list[tuple[float, str]]) -> str:
-    for upper, label in edges:
-        if value < upper:
-            return label
-    return edges[-1][1]
-
-
-# 本工具自定参考区间，用于单户高低判断。
-_DS_BANDS = [(0.10, "较低"), (0.30, "中等"), (1.0, "较高")]
-_DSR_BANDS = [(0.01, "很低"), (0.05, "不高"), (0.15, "中等"), (1.0, "较高")]
-_KAPPA_BANDS = [(0.10, "较低"), (0.30, "中等"), (1.0, "较高")]
-_RHO_BANDS = [(0.05, "较低"), (0.15, "中等"), (0.30, "较高"), (10.0, "很高")]
-
-
-def indicator_meanings(r: dict[str, Any], totals: dict[str, Any] | None = None) -> dict[str, str]:
-    """Short band labels for the workpaper table."""
-    totals = totals or {}
-    p_star = r.get("P_star")
-    p = r.get("P")
-    if p is None:
-        p = totals.get("P")
-    d_s = r.get("D_S")
-    d_s_r = r.get("D_S_R")
-    kappa = r.get("kappa")
-    rho = r.get("rho_star")
-    distorted = r.get("D_S_distorted")
-    if distorted is None and p is not None:
-        distorted = float(p) <= 0 or (d_s is not None and float(d_s) >= 1.0)
-
-    if p_star is None:
-        p_star_text = "未能计算。"
-    else:
-        ps = float(p_star)
-        if p is not None and float(p) > 0 and ps <= 0:
-            p_star_text = "账面为盈利、剔除后转为亏损，账面盈利依赖本期补助或资本化"
-        elif ps > 0:
-            p_star_text = "剔除后仍为盈利"
-        elif abs(ps) < 1:
-            p_star_text = "剔除后接近盈亏平衡"
-        else:
-            p_star_text = "剔除后仍为亏损"
-
-    if d_s is None:
-        d_s_text = "未能计算。"
-    elif distorted:
-        d_s_text = "利润总额为负或补助已不小于利润，不能判断对补助依赖高低"
-    else:
-        level = _band(float(d_s), _DS_BANDS)
-        d_s_text = f"{level}。利润对非经常补助的依赖程度属{level}"
-
-    if d_s_r is None:
-        d_s_r_text = "未能计算。"
-    else:
-        level = _band(float(d_s_r), _DSR_BANDS)
-        if level in {"很低", "不高"}:
-            d_s_r_text = f"{level}。非经常补助不是收入的主要来源"
-        elif level == "中等":
-            d_s_r_text = f"{level}。补助对收入规模有一定影响"
-        else:
-            d_s_r_text = f"{level}。补助相对收入规模偏高"
-
-    if kappa is None:
-        kappa_text = "未能计算。"
-    elif abs(float(kappa)) < 5e-4:
-        kappa_text = "无资本化，本期利润未被研发资本化抬高"
-    else:
-        level = _band(float(kappa), _KAPPA_BANDS)
-        if level == "较高":
-            kappa_text = f"{level}。资本化把较多研发费用后移"
-        else:
-            kappa_text = f"{level}。部分研发未计入当期费用"
-
-    if rho is None:
-        rho_text = "未能计算。"
-    else:
-        level = _band(float(rho), _RHO_BANDS)
-        if level == "很高":
-            if p_star is not None and float(p_star) < 0:
-                rho_text = f"{level}。高强度研发与当期亏损同时存在"
-            else:
-                rho_text = f"{level}。研发投入占收入比重很大"
-        else:
-            rho_text = f"{level}"
-
-    d_pl = r.get("D_pl")
-    if d_pl is None:
-        d_pl_text = "未抽出计入损益补助合计，无法对照。"
-    else:
-        level = d_pl_band(float(d_pl))
-        if float(d_pl) >= 0.50:
-            d_pl_text = f"{level}。当期利润对计入损益补助较为敏感"
-        elif level == "偏高":
-            d_pl_text = f"{level}。计入损益补助占利润偏高"
-        else:
-            d_pl_text = f"{level}。计入损益补助占利润不高"
-
-    d_def = r.get("D_def")
-    if d_def is None:
-        d_def_text = "未抽出当年递延转入，无法对照。"
-    else:
-        d_def_text = "已计入当期损益，不在核心还原扣除项"
-
-    p_star_pl = r.get("P_star_pl")
-    if p_star_pl is None:
-        p_pl_text = "未抽出计入损益补助合计，无法对照。"
-    else:
-        pspl = float(p_star_pl)
-        if pspl > 0:
-            p_pl_text = "对照后仍为盈利；压力测试口径，不改变核心还原"
-        elif abs(pspl) < 1:
-            p_pl_text = "对照后接近盈亏平衡；压力测试口径，不改变核心还原"
-        else:
-            p_pl_text = "对照后转为亏损；压力测试口径，不改变核心还原"
-
-    return {
-        "P_star": p_star_text,
-        "D_S": d_s_text,
-        "D_S_R": d_s_r_text,
-        "kappa": kappa_text,
-        "rho_star": rho_text,
-        "D_pl": d_pl_text,
-        "D_def": d_def_text,
-        "P_star_pl": p_pl_text,
-    }
 
 
 _SOURCE_ZH = {
@@ -299,12 +172,6 @@ def _evidence_lines(f: dict[str, Any], cites: list[Any]) -> list[str]:
     return lines
 
 
-def grant_contrast_material(restate: dict[str, Any] | None, footnote: dict[str, Any] | None = None) -> bool:
-    """对照表只在计入损益口径相对利润有信息量时展开。显示闸门，不是敏感性判断。"""
-    from profit_restate.judgment import grant_contrast_material as _gate
-
-    return _gate(restate, footnote)
-
 
 def _amort_status(r: dict[str, Any] | None, f: dict[str, Any]) -> tuple[Any, bool, str]:
     if isinstance(r, dict) and "A_applied" in r:
@@ -404,21 +271,11 @@ def _review_judgment(p: dict[str, Any]) -> Any:
     )
 
 
-def _grant_judgment(r: dict[str, Any] | None, f: dict[str, Any], show_contrast: bool) -> str:
-    del show_contrast
-    j = build_judgment(restate=r, footnote=f)
-    return render_grant_item(j.grant)
-
 
 def _grant_judgment_from(review: Any, r: dict[str, Any] | None, f: dict[str, Any]) -> str:
     del r, f
     return render_grant_item(review.grant)
 
-
-def _capex_judgment(r: dict[str, Any] | None, f: dict[str, Any], a_applied: Any, a_note: str) -> str:
-    del a_applied
-    j = build_judgment(restate=r, footnote=f)
-    return render_capex_item(j.capitalization, a_note=a_note)
 
 
 def _capex_judgment_from(review: Any, a_note: str) -> str:
@@ -433,7 +290,6 @@ def _to_markdown(p: dict[str, Any]) -> str:
     cites = p.get("citations") or []
     pending = pending_from_checker_dict(c)
     a_applied, a_accepted, a_note = _amort_status(r if isinstance(r, dict) else None, f)
-    meaning = indicator_meanings(r, t) if isinstance(r, dict) else {}
     review = _review_judgment(p)
     show_contrast = review.grant.show_sensitivity
 
