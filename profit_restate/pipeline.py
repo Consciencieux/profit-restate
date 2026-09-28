@@ -67,6 +67,11 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
         # restate_ok 已保证下列字段非空；此处再断言一次，方便类型检查
         assert totals.P is not None and totals.R is not None and totals.E is not None
         assert s_nr is not None and c is not None
+        s_pl = footnote.get("pl_grant_total_yuan")
+        # 当年递延转入：与备查口径一致，优先与资产相关计入其他收益
+        deferred_flow = footnote.get("asset_related_other_income_yuan")
+        if deferred_flow is None:
+            deferred_flow = footnote.get("deferred_transfer_yuan")
         rest = restate(
             P=float(totals.P),
             S_nr=float(s_nr),
@@ -74,6 +79,8 @@ def run(code: str, year: int, *, force_fetch: bool = False) -> dict[str, Any]:
             A=float(amort.applied),  # 未采信时为 0：表示不加回，不是把抽出数改写成 0 充真
             E=float(totals.E),
             R=float(totals.R),
+            S_pl=float(s_pl) if s_pl is not None else None,
+            Deferred_flow=float(deferred_flow) if deferred_flow is not None else None,
         )
         rest_dict = rest.to_dict()
         # 并列保留抽出与计入，避免只在公式里悄悄换数

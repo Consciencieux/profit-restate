@@ -55,3 +55,35 @@ def test_frozen_footnote_path_computes_trial_p_star():
         R=float(totals["R"]),
     )
     assert rest.P_star == totals["P"] - footnote["S_nr_yuan"]
+
+
+def test_contrast_metrics_when_s_pl_present():
+    out = restate(
+        P=133_170_331.94,
+        S_nr=22_872_811.93,
+        C=0.0,
+        A=0.0,
+        E=400_389_951.31,
+        R=3_467_484_106.01,
+        S_pl=91_501_456.78,
+        Deferred_flow=29_136_652.32,
+    )
+    assert out.P_star == 133_170_331.94 - 22_872_811.93
+    assert abs(out.P_star_pl - (133_170_331.94 - 91_501_456.78)) < 1e-6
+    assert abs(out.D_pl - 91_501_456.78 / 133_170_331.94) < 1e-9
+    assert abs(out.D_def - 29_136_652.32 / 133_170_331.94) < 1e-9
+    assert out.kappa == 0.0
+    # D_pl ~68.7% → 高；主路径 P* 仍用 S_nr
+    from profit_restate.restate import d_pl_band
+
+    assert d_pl_band(out.D_pl) == "高"
+    assert d_pl_band(0.19) == "不高"
+    assert d_pl_band(0.20) == "偏高"
+    assert d_pl_band(0.50) == "高"
+
+
+def test_contrast_none_when_s_pl_missing():
+    out = restate(P=50_000_000, S_nr=8_000_000, C=0, A=0, E=10_000_000, R=100_000_000)
+    assert out.P_star_pl is None
+    assert out.D_pl is None
+    assert out.D_def is None

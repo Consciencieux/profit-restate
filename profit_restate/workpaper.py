@@ -12,6 +12,7 @@ from profit_restate.checker import (
     pending_from_checker_dict,
 )
 from profit_restate.paths import OUT, wan_round, yuan_to_wan
+from profit_restate.restate import d_pl_band
 
 
 def _issuer_heading(name: object, code: object, year: object) -> str:
@@ -131,12 +132,39 @@ def indicator_meanings(r: dict[str, Any], totals: dict[str, Any] | None = None) 
         else:
             rho_text = f"{level}"
 
+    d_pl = r.get("D_pl")
+    if d_pl is None:
+        d_pl_text = "未能计算（未抽出计入损益补助合计）。"
+    else:
+        level = d_pl_band(float(d_pl))
+        if float(d_pl) >= 0.50:
+            d_pl_text = f"{level}。计入损益补助占利润一半以上"
+        elif level == "偏高":
+            d_pl_text = f"{level}。计入损益补助占利润偏高"
+        else:
+            d_pl_text = f"{level}。计入损益补助占利润不高"
+
+    d_def = r.get("D_def")
+    if d_def is None:
+        d_def_text = "未能计算（未抽出当年递延转入）。"
+    else:
+        d_def_text = f"当年递延转入约占利润 {_pct(float(d_def))}"
+
+    p_star_pl = r.get("P_star_pl")
+    if p_star_pl is None:
+        p_pl_text = "未能计算（未抽出计入损益补助合计）。"
+    else:
+        p_pl_text = "对照试算：按计入损益合计扣减（不改变还原）"
+
     return {
         "P_star": p_star_text,
         "D_S": d_s_text,
         "D_S_R": d_s_r_text,
         "kappa": kappa_text,
         "rho_star": rho_text,
+        "D_pl": d_pl_text,
+        "D_def": d_def_text,
+        "P_star_pl": p_pl_text,
     }
 
 
@@ -237,7 +265,20 @@ def _to_markdown(p: dict[str, Any]) -> str:
     deferred_line = f"- 递延转入：{_w(deferred_amt)} 万元"
     if deferred_note and deferred_note != "—":
         deferred_line += f"（{deferred_note}）"
-    beicha += [deferred_line, ""]
+    beicha.append(deferred_line)
+    bal = f.get("deferred_balance_yuan")
+    bal_page = f.get("deferred_balance_page")
+    if bal is None:
+        beicha.append("- 递延收益—政府补助期末余额：未抽出，不推断")
+    else:
+        bal_page_s = f"（第{bal_page}页）" if bal_page not in {None, "", "—"} else ""
+        beicha.append(f"- 递延收益—政府补助期末余额：{_w(bal)} 万元{bal_page_s}")
+    vat = f.get("vat_refund_yuan")
+    if vat is not None:
+        vat_page = f.get("vat_refund_page")
+        vat_page_s = f"（第{vat_page}页）" if vat_page not in {None, "", "—"} else ""
+        beicha.append(f"- 增值税返还（附注单列）：{_w(vat)} 万元{vat_page_s}；不计入还原")
+    beicha.append("")
     lines += beicha
     if not a_accepted and f.get("A_yuan") is not None:
         lines += [
@@ -281,6 +322,29 @@ def _to_markdown(p: dict[str, Any]) -> str:
             f"| $\\rho^{{\\ast}}$ | {_pct(r.get('rho_star'))} | {meaning['rho_star']} |",
             "",
         ]
+        lines += [
+            "### 补助依赖对照（不改变还原）",
+            "",
+            "| 指标 | 值 | 含义 |",
+            "| --- | ---: | --- |",
+            f"| $D_S$（非经常/利润） | {_pct(r.get('D_S'))} | {meaning['D_S']} |",
+            f"| $D_{{\\mathrm{{pl}}}}$（计入损益/利润） | {_pct(r.get('D_pl'))} | {meaning['D_pl']} |",
+            f"| $D_{{\\mathrm{{def}}}}$（当年递延转入/利润） | {_pct(r.get('D_def'))} | {meaning['D_def']} |",
+            f"| 对照试算利润 $P^{{\\ast}}_{{\\mathrm{{pl}}}}$ | {_w(r.get('P_star_pl'))} 万元 | {meaning['P_star_pl']} |",
+            "",
+        ]
+        bal_c = f.get("deferred_balance_yuan")
+        bal_c_page = f.get("deferred_balance_page")
+        if bal_c is None:
+            lines += ["递延收益—政府补助期末余额：未抽出，不推断", ""]
+        else:
+            bal_c_page_s = (
+                f"（第{bal_c_page}页）" if bal_c_page not in {None, "", "—"} else ""
+            )
+            lines += [
+                f"递延收益—政府补助期末余额：{_w(bal_c)} 万元{bal_c_page_s}；不改变还原",
+                "",
+            ]
         table_syn = (p.get("synthesis") or "").strip()
         if not table_syn:
             table_syn = "已还原指标，但综合判断未生成。"

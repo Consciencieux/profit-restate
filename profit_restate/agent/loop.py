@@ -133,6 +133,10 @@ TOOL_SPECS = [
                     "deferred_page": {"type": ["integer", "null"]},
                     "asset_related_other_income_yuan": {"type": ["number", "null"]},
                     "asset_related_other_income_page": {"type": ["integer", "null"]},
+                    "deferred_balance_yuan": {"type": ["number", "null"]},
+                    "deferred_balance_page": {"type": ["integer", "null"]},
+                    "vat_refund_yuan": {"type": ["number", "null"]},
+                    "vat_refund_page": {"type": ["integer", "null"]},
                     "A_to_intangible_yuan": {"type": ["number", "null"]},
                     "A_to_pnl_yuan": {"type": ["number", "null"]},
                     "A_rollforward_empty": {"type": "boolean"},
@@ -176,6 +180,8 @@ SYSTEM = """你是科创年报附注抽取编排器。硬规则：
 9. policy_text 只摘研发资本化 / 开发阶段资本化条件，禁止把「政府补助」会计政策写入该栏；有摘录时同时填 policy_page。
 12. 问询只填年报中与补助或研发资本化有关的问询及回复；没有则 inquiry_text 留空，有则同时填 inquiry_page。
 10. 递延转入优先填「与资产相关的政府补助确认的其他收益」到 asset_related_other_income_yuan；负债项目「本期转入其他收益合计」放到 deferred_transfer_yuan，二者不要混成一个数。
+13. 递延收益附注中「政府补助」期末余额填 deferred_balance_yuan，并带页码 deferred_balance_page；抽不到可空，禁止臆造。余额只备查，不改变还原利润。
+14. 附注若单列增值税返还／即征即退，填 vat_refund_yuan 与页码；未单列则空。不计入还原。
 11. 开发支出表「本期减少：确认为无形资产 / 转入当期损益」为空或 0，则 A_yuan=0，并设 A_rollforward_empty=true、A_to_intangible_yuan=0、A_to_pnl_yuan=0，页码用该表页。不要把「研发投入合计」或费用化里的折旧摊销当作资本化摊销。
 """
 

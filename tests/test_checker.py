@@ -396,3 +396,67 @@ def test_two_deferred_lines_not_pending():
     assert not any(i.name == "递延转入口径" for i in report.pending_human)
     assert report.conclusion_verified is True
 
+
+
+def test_deferred_balance_missing_not_pending():
+    """缺递延余额整项：不阻断、不进待核验、不降级。"""
+    report = check_pipeline(
+        totals={"P": 1e8, "R": 5e8, "E": 1e7},
+        footnote={
+            "S_nr_yuan": 1e6,
+            "S_nr_page": 10,
+            "C_yuan": 0.0,
+            "C_page": 20,
+            "A_yuan": 0.0,
+            "pl_grant_total_yuan": 1e6,
+            "grant_projects": [],
+        },
+        restate_ok=True,
+    )
+    assert not any("递延收益" in i.name for i in report.pending_human)
+    assert not any(i.name == "递延收益余额缺页码" for i in report.items)
+    assert report.conclusion_verified is True
+    assert report.blocked is False
+
+
+def test_deferred_balance_without_page_pending():
+    report = check_pipeline(
+        totals={"P": 1e8, "R": 5e8, "E": 1e7},
+        footnote={
+            "S_nr_yuan": 1e6,
+            "S_nr_page": 10,
+            "C_yuan": 0.0,
+            "C_page": 20,
+            "A_yuan": 0.0,
+            "deferred_balance_yuan": 760_000_000.0,
+            "deferred_balance_page": None,
+            "pl_grant_total_yuan": 1e6,
+            "grant_projects": [],
+        },
+        restate_ok=True,
+    )
+    names = [i.name for i in report.pending_human]
+    assert "递延收益余额缺页码" in names
+    assert report.conclusion_verified is False
+
+
+def test_deferred_balance_with_page_pass():
+    report = check_pipeline(
+        totals={"P": 1e8, "R": 5e8, "E": 1e7},
+        footnote={
+            "S_nr_yuan": 1e6,
+            "S_nr_page": 10,
+            "C_yuan": 0.0,
+            "C_page": 20,
+            "A_yuan": 0.0,
+            "deferred_balance_yuan": 760_000_000.0,
+            "deferred_balance_page": 238,
+            "pl_grant_total_yuan": 1e6,
+            "grant_projects": [],
+        },
+        restate_ok=True,
+    )
+    assert not any(i.name == "递延收益余额缺页码" for i in report.pending_human)
+    hit = [i for i in report.items if i.name == "递延收益—政府补助期末余额"]
+    assert hit and hit[0].ok is True
+    assert report.conclusion_verified is True
