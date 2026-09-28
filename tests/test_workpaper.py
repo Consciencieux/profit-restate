@@ -67,7 +67,9 @@ def test_adjusted_table_uses_short_band_meanings():
     assert "\n## 资本化依据\n" not in md
     assert "### 资本化依据" not in md
     assert "资本化政策：" in md
-    assert "本期判断：" in md
+    assert "本期判断：" not in md
+    assert "### 本项结论" in md
+    assert md.count("### 本项结论") == 2
     assert "研究阶段支出计入当期损益" in md
     assert "未摘到与补助或资本化有关的问询回复" not in md
     assert "## 年报问询" in md
@@ -255,8 +257,9 @@ def test_workpaper_contains_contrast_block():
     assert md.index("## 政府补助审查") < md.index("## 研发资本化审查") < md.index("## 综合调整结果")
     assert "### 敏感性对照" not in md
     assert "对照利润" in md
-    assert "本项判断：" in md
-    assert "仅用于敏感性分析，不改变核心还原" in md
+    assert "本项结论：" in md
+    assert "不能混用" in md
+    assert "对照只作敏感性观察" in md
     assert "计入当期损益的政府补助" in md
     assert "对照利润（同一套 $C$、$A$，扣除项改为计入损益补助）" not in md
     assert "对照利润（扣除计入损益补助，含 $C$、$A$）" not in md

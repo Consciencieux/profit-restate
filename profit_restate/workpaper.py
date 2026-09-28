@@ -384,23 +384,60 @@ def _policy_brief(text: str, *, limit: int = 180) -> str:
 def _grant_judgment(r: dict[str, Any] | None, f: dict[str, Any], show_contrast: bool) -> str:
     s_nr = _w(f.get("S_nr_yuan"))
     d_s = _pct((r or {}).get("D_S")) if r else "—"
+    d_sr = _pct((r or {}).get("D_S_R")) if r else "—"
     if show_contrast and r:
         pl = _w(r.get("S_pl", f.get("pl_grant_total_yuan")))
         d_pl = _pct(r.get("D_pl"))
         p_pl = _w(r.get("P_star_pl"))
+        p_pl_sign = ""
+        try:
+            raw = r.get("P_star_pl")
+            if raw is not None:
+                p_pl_sign = "仍为正" if float(raw) > 0 else "转为亏损"
+        except (TypeError, ValueError):
+            p_pl_sign = ""
         text = (
-            f"本项判断：核心还原只扣非经常性补助 {s_nr} 万元，占利润 {d_s}。"
-            f"计入当期损益的政府补助 {pl} 万元，占利润 {d_pl}；"
-            f"同一套资本化调整下对照利润 {p_pl} 万元。"
-            "该对照不改变核心还原。"
+            "本项结论：年报同时披露两套政府补助口径，不能混用。"
+            f"核心还原只扣非经常性补助 {s_nr} 万元，占利润 {d_s}、占收入 {d_sr}，"
+            "这一口径下补助不是扭转盈亏的主要力量。"
+            f"计入当期损益的政府补助合计 {pl} 万元，占利润 {d_pl}；"
+            f"在同一套资本化调整下把扣除项换成该口径，对照利润 {p_pl} 万元"
+            + (f"，{p_pl_sign}。" if p_pl_sign else "。")
+            + "对照只作敏感性观察，不改核心还原。"
         )
         bal = f.get("deferred_balance_yuan")
         if bal is not None:
-            text += f"期末递延收益—政府补助余额 {_w(bal)} 万元，属存量，不据此推断未来利润。"
+            text += (
+                f"期末递延收益—政府补助余额 {_w(bal)} 万元是存量，"
+                "不计入本期还原，也不据此推断以后各期利润。"
+            )
         return text
     return (
-        f"本项判断：核心还原只扣非经常性补助 {s_nr} 万元，占利润 {d_s}。"
-        "计入损益补助与非经常口径接近或占利润不高，不作为本期主要调整因素。"
+        "本项结论：核心还原只扣非经常性补助 "
+        f"{s_nr} 万元，占利润 {d_s}、占收入 {d_sr}。"
+        "计入损益合计与非经常口径接近或占利润不高，政府补助不是本期主要调整因素。"
+    )
+
+
+def _capex_judgment(r: dict[str, Any] | None, f: dict[str, Any], a_applied: Any, a_note: str) -> str:
+    c = f.get("C_yuan")
+    kappa = _pct((r or {}).get("kappa")) if r else "—"
+    rho = _pct((r or {}).get("rho_star")) if r else "—"
+    try:
+        zero_c = c is None or abs(float(c)) < 0.05
+    except (TypeError, ValueError):
+        zero_c = True
+    if zero_c:
+        return (
+            "本项结论：本期资本化研发为 0，摊销抽取与计入还原一致，状态为"
+            f"{a_note}。不存在因研发资本化把费用确认后移到以后期间的情况。"
+            f"还原后研发投入强度为 {rho}。"
+        )
+    return (
+        f"本项结论：本期资本化研发 {_w(c)} 万元，占研发投入 {kappa}，"
+        f"已按规则从利润中计回费用；摊销抽取 {_w(f.get('A_yuan'))} 万元，"
+        f"计入还原 {_w(a_applied)} 万元，{a_note}。"
+        f"还原后研发投入强度为 {rho}。"
     )
 
 
@@ -474,15 +511,6 @@ def _to_markdown(p: dict[str, Any]) -> str:
         )
     if proj_note:
         lines += ["", proj_note]
-    if show_contrast:
-        lines += [
-            "",
-            (
-                f"对照利润 {_w(r.get('P_star_pl'))} 万元"
-                f"（同一套 $C$、$A$，扣除项改为计入损益补助）；"
-                "仅用于敏感性分析，不改变核心还原。"
-            ),
-        ]
 
     lines += ["", "其他相关信息："]
     bal = f.get("deferred_balance_yuan")
@@ -510,7 +538,12 @@ def _to_markdown(p: dict[str, Any]) -> str:
             dline += f"（{deferred_note}）"
         lines.append(dline)
 
-    lines += ["", _grant_judgment(r if isinstance(r, dict) else None, f, show_contrast)]
+    lines += [
+        "",
+        "### 本项结论",
+        "",
+        _grant_judgment(r if isinstance(r, dict) else None, f, show_contrast),
+    ]
 
     lines += [
         "",
@@ -548,23 +581,12 @@ def _to_markdown(p: dict[str, Any]) -> str:
             "",
             f"资本化政策：{_policy_brief(policy).rstrip('。')}{page_bit}。原文见「关键事实与来源」。",
         ]
-        c_yuan = f.get("C_yuan")
-        zero_c = c_yuan in {None, 0, 0.0} or (
-            isinstance(c_yuan, (int, float)) and abs(float(c_yuan)) < 0.05
-        )
-        if zero_c:
-            lines.append("本期判断：本期未发生研发支出资本化。")
-        else:
-            lines.append(f"本期判断：资本化研发 {_w(c_yuan)} 万元，已按规则计回费用。")
-    else:
-        c_yuan = f.get("C_yuan")
-        zero_c = c_yuan in {None, 0, 0.0} or (
-            isinstance(c_yuan, (int, float)) and abs(float(c_yuan)) < 0.05
-        )
-        if zero_c:
-            lines += ["", "本期判断：本期未发生研发支出资本化。"]
-        elif c_yuan is not None:
-            lines += ["", f"本期判断：资本化研发 {_w(c_yuan)} 万元，已按规则计回费用。"]
+    lines += [
+        "",
+        "### 本项结论",
+        "",
+        _capex_judgment(r if isinstance(r, dict) else None, f, a_applied, a_note),
+    ]
     lines += ["", "## 综合调整结果", ""]
     if isinstance(r, dict) and r.get("P_star") is not None:
         lines += [
