@@ -37,6 +37,13 @@ def w(x: float | None) -> str:
     return f"{wan_round(yuan_to_wan(x)):,.1f}"
 
 
+def _same_amount(a: Any, b: Any) -> bool:
+    """两个金额是否指同一笔：绝对 1 元与相对 0.1% 取较大者为容差。"""
+    if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+        return False
+    return abs(float(a) - float(b)) <= max(1.0, 0.001 * abs(float(b)))
+
+
 def pct(x: float | None) -> str:
     if x is None:
         return "—"
@@ -126,6 +133,11 @@ def evidence_lines(f: dict[str, Any], cites: list[Any]) -> list[str]:
     deferred_amt = f.get("asset_related_other_income_yuan")
     deferred_page = f.get("asset_related_other_income_page")
     if deferred_amt is not None:
+        # 补助结构项带同一金额的工具页码时以工具为准：模型可能填该附注起始页而非金额所在页
+        for g in f.get("grant_projects") or []:
+            if g.get("page") and _same_amount(g.get("amount_yuan"), deferred_amt):
+                deferred_page = g["page"]
+                break
         add(deferred_page, f"与资产相关计入其他收益（递延转入）{w(deferred_amt)} 万元")
     elif f.get("deferred_transfer_yuan") is not None:
         add(f.get("deferred_page"), f"负债项目本期转入其他收益 {w(f.get('deferred_transfer_yuan'))} 万元")
