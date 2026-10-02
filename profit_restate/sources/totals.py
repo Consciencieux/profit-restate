@@ -1,8 +1,9 @@
 """Direct-read of three statement totals: P (利润总额), R (营业收入), E (费用化研发).
 
-Prefer Eastmoney income-sheet API for P/R; fall back to deterministic parse of
-annual-report page text. E always comes from report text. Not standard XBRL.
-Never pass these fields through the model.
+Prefer deterministic parse of the annual-report consolidated income statement for
+P/R (the report itself is the official disclosure). Fall back to the Eastmoney
+income-sheet API only when the report text cannot be parsed. E always comes from
+report text. Not standard XBRL. Never pass these fields through the model.
 """
 
 from __future__ import annotations
@@ -34,30 +35,35 @@ class Totals:
 
 def read_totals(code: str, year: int, pdf_path) -> Totals:
     totals = Totals(code=code, year=year, notes=[])
-    em_row = _try_eastmoney_income(code, year)
-    if em_row:
-        totals.P = em_row.get("TOTAL_PROFIT")
-        totals.R = em_row.get("TOTAL_OPERATE_INCOME")
-        # Eastmoney income sheet usually has no R&D expense line; E from PDF.
-        totals.source = "eastmoney_tabular"
-        totals.notes.append(
-            "P/R from Eastmoney income API (tabular disclosure; not XBRL instance)."
-        )
-    else:
-        totals.notes.append("Eastmoney income API unavailable; will parse PDF statement.")
 
     pages = extract_pages(pdf_path)
     stmt = _parse_income_statement(pages)
-    if totals.P is None and stmt.get("P") is not None:
+    if stmt.get("P") is not None:
         totals.P = stmt["P"]
-        totals.source = "statement_parse" if totals.source == "unset" else "mixed"
         totals.notes.append(f"P from consolidated income statement p.{stmt.get('P_page')}.")
-    if totals.R is None and stmt.get("R") is not None:
+    if stmt.get("R") is not None:
         totals.R = stmt["R"]
-        totals.source = "statement_parse" if totals.source.startswith("unset") else (
-            totals.source if "mixed" in totals.source or totals.source == "statement_parse" else "mixed"
-        )
         totals.notes.append(f"R from consolidated income statement p.{stmt.get('R_page')}.")
+    if totals.P is not None and totals.R is not None:
+        totals.source = "statement_parse"
+
+    # 年报解析不到时才回退到东财；来源如实记入结果说明。
+    if totals.P is None or totals.R is None:
+        em_row = _try_eastmoney_income(code, year)
+        if em_row:
+            from_report = totals.source == "statement_parse"
+            if totals.P is None:
+                totals.P = em_row.get("TOTAL_PROFIT")
+            if totals.R is None:
+                totals.R = em_row.get("TOTAL_OPERATE_INCOME")
+            totals.source = "mixed" if from_report else "eastmoney_tabular"
+            totals.notes.append(
+                "P/R filled from Eastmoney income API (tabular disclosure; not XBRL instance)."
+            )
+        else:
+            totals.notes.append(
+                "Eastmoney income API unavailable; P/R must come from report text."
+            )
 
     e = _parse_rd_expense(pages)
     if e.get("E") is not None:
