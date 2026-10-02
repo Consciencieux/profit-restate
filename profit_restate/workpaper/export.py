@@ -6,7 +6,11 @@ import json
 from pathlib import Path
 from typing import Any
 
-from profit_restate.checker import pending_from_checker_dict
+from profit_restate.checker import (
+    block_items_from_checker_dict,
+    blocked_from_checker_dict,
+    pending_from_checker_dict,
+)
 from profit_restate.paths import OUT
 from profit_restate.workpaper.sections import (
     amort_status,
@@ -68,7 +72,11 @@ def _to_markdown(p: dict[str, Any]) -> str:
 
     lines: list[str] = []
     lines += section_header(p, t)
-    lines += section_verification(pending)
+    lines += section_verification(
+        pending,
+        blocked=blocked_from_checker_dict(c),
+        block_items=block_items_from_checker_dict(c),
+    )
     lines += section_basics(t)
     lines += section_grant_review(
         f=f,

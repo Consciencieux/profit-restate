@@ -278,7 +278,29 @@ def section_header(p: dict[str, Any], t: dict[str, Any]) -> list[str]:
     ]
 
 
-def section_verification(pending: list[Any]) -> list[str]:
+def section_verification(
+    pending: list[Any],
+    *,
+    blocked: bool = False,
+    block_items: list[Any] | None = None,
+) -> list[str]:
+    if blocked:
+        lines = [
+            "## 核对状态",
+            "",
+            "核对状态：核对阻断｜无法还原",
+            "",
+            "下列事项被程序核对阻断，不生成调整结果，须人工处理。",
+            "",
+        ]
+        for item in block_items or []:
+            lines.append(f"- **{item_name(item)}**：{norm_pages(item_detail(item))}")
+        if pending:
+            lines += ["", "另有待人工核验事项：", ""]
+            for item in pending:
+                lines.append(f"- **{item_name(item)}**：{norm_pages(item_detail(item))}")
+        lines.append("")
+        return lines
     if not pending:
         return [
             "## 核对状态",

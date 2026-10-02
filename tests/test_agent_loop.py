@@ -9,12 +9,14 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from profit_restate.agent import loop as agent_loop
+from profit_restate.checker import check_pipeline
 from profit_restate.agent.loop import (
     _FORCE_SUBMIT_TOOL_CHOICE,
     _tool_result_for_messages,
     reconcile_submit,
     run_agent_loop,
 )
+from profit_restate.tools.table import find_rd_capitalization
 
 
 def _ok_response(message: dict) -> MagicMock:
@@ -348,3 +350,82 @@ def test_reconcile_rejects_liability_total_as_deferred_balance():
     ]
     hits = reconcile_submit(submitted, log)
     assert any("递延收益余额" in x for x in hits)
+
+
+def test_reconcile_amounts_without_find_tools():
+    submitted = {
+        "S_nr_yuan": 5_432_100.00,
+        "S_nr_page": 11,
+        "C_yuan": 0.0,
+        "C_page": 12,
+        "A_yuan": 345_678.00,
+        "A_page": 12,
+    }
+    log = [
+        {"name": "read_page", "result": {"ok": True, "page": 11, "text": "计入当期损益的政府补助 5,432,100.00"}},
+        {"name": "read_page", "result": {"ok": True, "page": 12, "text": "开发支出 本期减少 111,111.00"}},
+    ]
+    hits = reconcile_submit(submitted, log)
+    assert "提交的摊销金额未出现在本次工具返回中" in hits
+    assert not any("非经常补助金额" in x for x in hits)
+
+
+def test_reconcile_uses_extract_amount_near_and_unit_scaled_page():
+    submitted = {
+        "S_nr_yuan": 5_432_100.00,
+        "S_nr_page": 11,
+        "C_yuan": 0.0,
+        "C_page": 12,
+        "pl_grant_total_yuan": 12_345_600.00,
+        "pl_grant_page": 13,
+    }
+    log = [
+        {
+            "name": "extract_amount_near",
+            "result": {"ok": True, "page": 11, "amount_yuan": 5_432_100.00, "candidates_yuan": [5_432_100.00]},
+        },
+        {"name": "read_page", "result": {"ok": True, "page": 12, "text": "研发投入"}},
+        {"name": "read_page", "result": {"ok": True, "page": 13, "text": "单位：万元\n政府补助合计 1,234.56"}},
+    ]
+    mismatches = reconcile_submit(submitted, log)
+    assert not [m for m in mismatches if "计入损益补助" in m]
+
+
+def test_reconcile_accepts_amortization_as_sum_of_rollforward_columns():
+    submitted = {
+        "S_nr_yuan": 1.0,
+        "S_nr_page": 20,
+        "C_yuan": 0.0,
+        "C_page": 20,
+        "A_yuan": 3_333_333.33,
+        "A_page": 20,
+        "A_to_intangible_yuan": 2_222_222.22,
+        "A_to_pnl_yuan": 1_111_111.11,
+    }
+    log = [
+        {"name": "read_page", "result": {"ok": True, "page": 20, "text": "确认为无形资产 2,222,222.22 计入当期损益 1,111,111.11"}},
+    ]
+    assert reconcile_submit(submitted, log) == []
+    submitted["A_yuan"] = 4_444_444.44
+    assert "提交的摊销金额未出现在本次工具返回中" in reconcile_submit(submitted, log)
+
+
+def test_zero_c_against_unresolved_rd_table_goes_pending():
+    page = {
+        "page": 30,
+        "text": (
+            "研发投入情况表\n费用化研发投入\n资本化研发投入\n研发投入合计\n"
+            "研发投入资本化的比重（%）\n30,000,000.00\n12,000,000.00\n42,000,000.00\n28.57\n"
+        ),
+    }
+    found = find_rd_capitalization([page])
+    submitted = {"S_nr_yuan": 1.0, "S_nr_page": 30, "C_yuan": 0.0, "C_page": 30}
+    hits = reconcile_submit(submitted, [{"name": "find_rd_capitalization", "result": found}])
+    assert any("find_rd_capitalization 未能确定" in x for x in hits)
+    report = check_pipeline(
+        totals={"P": 1e8, "R": 5e8, "E": 3e7},
+        footnote={**submitted, "S_nr_yuan": 1_000_000.0, "submit_mismatches": hits},
+        restate_ok=True,
+    )
+    assert any(i.name == "提交与工具结果不符" for i in report.pending_human)
+    assert report.conclusion_verified is False

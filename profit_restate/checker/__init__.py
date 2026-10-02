@@ -15,6 +15,7 @@ from profit_restate.checker.amort import (
 from profit_restate.checker.common import (
     CheckItem,
     CheckReport,
+    block_items_from_checker_dict,
     blocked_from_checker_dict,
     conclusion_verified_from_checker_dict,
     item_detail,
@@ -37,6 +38,7 @@ __all__ = [
     "AmortizationDecision",
     "CheckItem",
     "CheckReport",
+    "block_items_from_checker_dict",
     "blocked_from_checker_dict",
     "check_pipeline",
     "conclusion_verified_from_checker_dict",

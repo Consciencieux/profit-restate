@@ -81,14 +81,14 @@ def render_grant_item(j: GrantJudgment, *, amort_note: str | None = None) -> str
             + (f"即使全部扣除后{remain}。" if remain else "")
         )
         parts.append("利润对政府补助较敏感。对照只作敏感性观察，不改核心还原。")
-    elif j.sensitivity == "low":
-        parts.append("计入损益合计占利润不高，宽口径下利润对政府补助不敏感。")
     elif j.show_sensitivity:
         parts.append(
             f"年报同时披露两套政府补助口径，不能混用；已展开敏感性对照（计入损益占利润 {d_pl}），"
             "但未达到「较敏感」门槛。"
         )
         parts.append("对照只作敏感性观察，不改核心还原。")
+    elif j.sensitivity == "low":
+        parts.append("计入损益合计占利润不高，宽口径下利润对政府补助不敏感。")
 
     if j.dependence == "strong":
         parts.append("扣除相关补助后利润接近零或转负，且占利润比例高，盈利对政府补助存在较强依赖。")
@@ -256,6 +256,11 @@ def render_quality_review(
                 grant_wide += f"即使全部扣除后对照利润仍为正（{_wan(p_pl)}万元）。"
             else:
                 grant_wide += f"即使全部扣除后对照利润转为亏损（{_wan(p_pl)}万元）。"
+    elif g.show_sensitivity:
+        grant_wide = (
+            f"计入当期损益的政府补助合计{_wan(g.metrics.get('S_pl'))}万元，占利润{d_pl}，"
+            "已展开敏感性对照，但未达到「较敏感」门槛；该对照不改变核心还原。"
+        )
     else:
         grant_wide = "宽口径下利润对政府补助不敏感。"
 

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
+
+from profit_restate.tools.table import NUM_RE, join_split_amounts
 
 _C_ROW_LABELS = frozenset({"资本化研发投入", "资本化研发支出"})
 
@@ -12,6 +15,43 @@ _CITATION_LABELS = {
     "find_pl_grant_total": "政府补助附注-计入当期损益的政府补助",
     "find_deferred_grant_balance": "递延收益-政府补助期末余额",
 }
+
+
+_AMOUNT_FIELDS = (
+    ("S_nr_yuan", "非经常补助金额"),
+    ("C_yuan", "本期资本化金额"),
+    ("A_yuan", "摊销金额"),
+    ("pl_grant_total_yuan", "计入损益补助合计"),
+    ("deferred_balance_yuan", "递延收益余额"),
+)
+_UNIT_SCALES = (
+    (re.compile(r"单位\s*[：:]\s*亿元"), 1e8),
+    (re.compile(r"单位\s*[：:]\s*万元"), 1e4),
+)
+
+
+def result_amounts(result: dict[str, Any]) -> list[tuple[float, float]]:
+    """工具返回中的 *_yuan 金额（含候选列表）；容差 1 元。"""
+    out: list[tuple[float, float]] = []
+    for key, val in result.items():
+        if not str(key).endswith("_yuan"):
+            continue
+        for v in val if isinstance(val, list) else [val]:
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                out.append((float(v), 1.0))
+    return out
+
+
+def page_text_amounts(text: str) -> list[tuple[float, float]]:
+    """read_page 原文中的金额；页面标明万元/亿元时另按单位换算，容差为末位半格。"""
+    scales = [1.0] + [scale for pat, scale in _UNIT_SCALES if pat.search(text)]
+    out: list[tuple[float, float]] = []
+    for tok in set(NUM_RE.findall(text)) | set(NUM_RE.findall(join_split_amounts(text))):
+        v = float(tok.replace(",", ""))
+        decimals = len(tok.split(".", 1)[1]) if "." in tok else 0
+        for scale in scales:
+            out.append((v * scale, max(1.0, 0.5 * scale * 10.0 ** -decimals)))
+    return out
 
 
 def c_from_investment_row(found_c: dict[str, Any]) -> bool:
@@ -36,6 +76,7 @@ def reconcile_submit(submitted: dict, tool_log: list[dict[str, Any]]) -> list[st
     last: dict[str, dict[str, Any]] = {}
     pl_hits: list[dict[str, Any]] = []
     pages: set[int] = set()
+    evidence: list[tuple[float, float]] = []
     for ev in tool_log:
         name = ev.get("name")
         result = ev.get("result")
@@ -47,16 +88,20 @@ def reconcile_submit(submitted: dict, tool_log: list[dict[str, Any]]) -> list[st
                 pages.add(int(page))
             except (TypeError, ValueError):
                 pass
+        if name == "read_page":
+            evidence += page_text_amounts(str(result.get("text") or ""))
+        else:
+            evidence += result_amounts(result)
         if name in {
             "find_non_recurring_grant",
             "find_rd_capitalization",
             "find_pl_grant_total",
             "find_deferred_grant_balance",
-            "extract_amount_near",
         }:
             last[str(name)] = result
         if name == "find_pl_grant_total":
             pl_hits.append(result)
+            evidence += [(float(x), 1.0) for x in pl_amount_refs(result)]
 
     mismatches: list[str] = []
 
@@ -80,6 +125,14 @@ def reconcile_submit(submitted: dict, tool_log: list[dict[str, Any]]) -> list[st
                 pass
             else:
                 mismatches.append("提交的本期资本化金额与 find_rd_capitalization 结果不一致")
+    if (
+        found_c
+        and found_c_yuan is None
+        and c_from_investment_row(found_c)
+        and submitted_c is not None
+        and not _off(submitted_c, 0.0)
+    ):
+        mismatches.append("提交的本期资本化金额为 0，但 find_rd_capitalization 未能确定该金额")
     submitted_pl = submitted.get("pl_grant_total_yuan")
     if submitted_pl is not None and pl_hits:
         matched = False
@@ -105,6 +158,29 @@ def reconcile_submit(submitted: dict, tool_log: list[dict[str, Any]]) -> list[st
         mismatches.append(
             "提交的递延收益余额与 find_deferred_grant_balance 结果不一致（不得用负债项目合计）"
         )
+
+    def _seen(x: float) -> bool:
+        return abs(x) <= 1.0 or any(abs(x - v) <= tol for v, tol in evidence)
+
+    for key, label in _AMOUNT_FIELDS:
+        raw = submitted.get(key)
+        if raw is None or any(f"提交的{label}" in m for m in mismatches):
+            continue
+        try:
+            amount = float(raw)
+        except (TypeError, ValueError):
+            mismatches.append(f"提交的{label}不是有效金额")
+            continue
+        if _seen(amount):
+            continue
+        if key == "A_yuan":
+            # 开发支出表「确认为无形资产 + 转入当期损益」两栏均见于工具返回且加总一致
+            parts = [submitted.get("A_to_intangible_yuan"), submitted.get("A_to_pnl_yuan")]
+            if all(isinstance(x, (int, float)) and _seen(float(x)) for x in parts) and not _off(
+                amount, sum(float(x) for x in parts)
+            ):
+                continue
+        mismatches.append(f"提交的{label}未出现在本次工具返回中")
 
     if pages:
         for key, label in (

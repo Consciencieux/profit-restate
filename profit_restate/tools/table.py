@@ -7,7 +7,7 @@ from typing import Any
 
 from profit_restate.sources.pdf import get_page_text
 
-_NUM = re.compile(
+NUM_RE = re.compile(
     r"(?<![\d.])(-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+\.\d+|-?\d+)(?![\d.])"
 )
 
@@ -41,11 +41,39 @@ def _cell_after_label(text: str, label: str, *, span: int = 240) -> str | None:
     return window[: stop.start()] if stop else window[:100]
 
 
-def _empty_or_zero_cell(cell: str) -> bool:
-    snippet = cell.strip()[:80]
-    if _EMPTY_CELL.search(snippet):
+def _explicit_empty_cell(cell: str) -> bool:
+    return _EMPTY_CELL.search(cell.strip()[:80]) is not None
+
+
+def _digitless_cell(cell: str) -> bool:
+    return NUM_RE.search(cell.strip()[:80]) is None
+
+
+_PCT_UNIT_LINE = re.compile(r"^[（(]\s*%\s*[)）]$")
+
+
+def _first_cell_number(text: str, label: str) -> float | None:
+    """标签后第一个非空行恰为数字时取该数（跳过「（%）」续行）；否则 None。"""
+    m = _label_pattern(label).search(text)
+    if not m:
+        return None
+    for line in text[m.end() :].splitlines():
+        s = line.strip()
+        if not s or _PCT_UNIT_LINE.match(s):
+            continue
+        return float(s.replace(",", "")) if NUM_RE.fullmatch(s) else None
+    return None
+
+
+def _blank_c_confirmed(text: str) -> bool:
+    """资本化格无数字时，须研发投入合计≈费用化，或资本化比重为 0，才按 0；否则不确定。"""
+    total = _first_cell_number(text, "研发投入合计")
+    expensed = _first_cell_number(text, "费用化研发投入")
+    if expensed is None:
+        expensed = _first_cell_number(text, "费用化研发支出")
+    if total is not None and expensed is not None and abs(total - expensed) <= 1.0:
         return True
-    return _NUM.search(snippet) is None
+    return _first_cell_number(text, "研发投入资本化的比重") == 0.0
 
 
 def extract_amount_near(
@@ -70,7 +98,7 @@ def extract_amount_near(
     # Take a limited window AFTER the label so we do not glue prior-year numbers into this one.
     window = raw[m.end() : m.end() + 240]
     nums: list[float] = []
-    for n in _NUM.findall(window):
+    for n in NUM_RE.findall(window):
         try:
             v = float(n.replace(",", ""))
         except ValueError:
@@ -136,8 +164,11 @@ def find_rd_capitalization(pages: list[dict], hint_pages: list[int] | None = Non
             if cell is None:
                 continue
             c_label = label
-            if _empty_or_zero_cell(cell):
+            if _explicit_empty_cell(cell):
                 c = 0.0
+                break
+            if _digitless_cell(cell):
+                c = 0.0 if _blank_c_confirmed(text) else None
                 break
             hit = extract_amount_near(pages, page, label, min_abs=0, text=text)
             if hit.get("ok"):
@@ -218,7 +249,7 @@ def _amount_after_match(
     text: str, match: re.Match[str], *, min_abs: float = 1000.0
 ) -> float | None:
     window = text[match.end() : match.end() + 240]
-    for n in _NUM.findall(window):
+    for n in NUM_RE.findall(window):
         try:
             v = float(n.replace(",", ""))
         except ValueError:
@@ -302,14 +333,14 @@ _SPLIT_AMOUNT_COMMA = re.compile(r"(?<=,)(\d{1,2})\s+(?=\d)")
 _SPLIT_AMOUNT_DOT = re.compile(r"(?<=\d\.)\s+(?=\d)|(?<=\d)\s+(?=\.\d)")
 
 
-def _join_split_amounts(text: str) -> str:
+def join_split_amounts(text: str) -> str:
     text = _SPLIT_AMOUNT_COMMA.sub(r"\1", text)
     return _SPLIT_AMOUNT_DOT.sub("", text)
 
 
 def _nums_in(text: str, *, min_abs: float = 1000.0) -> list[float]:
     out: list[float] = []
-    for n in _NUM.findall(text):
+    for n in NUM_RE.findall(text):
         try:
             v = float(n.replace(",", ""))
         except ValueError:
@@ -389,7 +420,7 @@ def find_deferred_grant_balance(
     pages: list[dict], hint_pages: list[int] | None = None
 ) -> dict[str, Any]:
     """递延收益—政府补助期末余额。合计行与未达标其他应付款不得计入。"""
-    by_page = {p["page"]: _join_split_amounts(p.get("text") or "") for p in pages}
+    by_page = {p["page"]: join_split_amounts(p.get("text") or "") for p in pages}
     order = list(by_page)
     if hint_pages:
         hinted = [p for p in hint_pages if p in by_page]

@@ -7,6 +7,7 @@ from profit_restate.agent.synthesis import (
     synthesis_facts,
     synthesis_numbers_ok,
 )
+from profit_restate.checker import check_pipeline
 from profit_restate.workpaper import _to_markdown
 
 
@@ -229,3 +230,36 @@ def test_evidence_lines_include_source_amounts():
     assert "递延收益—政府补助期末余额 76,005.1 万元" in md
     assert "尚未满足政府补助条件的款项 20,509.7 万元" in md
     assert md.count("第 241 页") >= 1
+
+
+def _blocked_md(footnote: dict) -> str:
+    totals = {"P": 50_000_000.0, "R": 300_000_000.0, "E": 20_000_000.0, "source": "statement_parse"}
+    report = check_pipeline(totals=totals, footnote=footnote, restate_ok=False)
+    return _to_markdown({
+        "code": "000001",
+        "year": 2024,
+        "name": "示例科技",
+        "totals": totals,
+        "footnote": footnote,
+        "checker": report.to_dict(),
+        "restate": None,
+        "judgment": None,
+        "citations": [],
+    })
+
+
+def test_blocked_md_lists_block_items_instead_of_passed():
+    md = _blocked_md({"S_nr_yuan": None, "C_yuan": 0.0, "C_page": 20})
+    assert "核对状态：核对阻断｜无法还原" in md
+    assert "已通过" not in md
+    assert "- **非经常性政府补助**：" in md
+    assert "- **调整计算**：" in md
+    assert "另有待人工核验事项" not in md
+    assert "无法还原（输入不全）" in md
+
+
+def test_blocked_md_also_lists_pending():
+    md = _blocked_md({"S_nr_yuan": None, "C_yuan": None})
+    assert "核对状态：核对阻断｜无法还原" in md
+    assert "另有待人工核验事项" in md
+    assert "- **本期资本化研发**：" in md

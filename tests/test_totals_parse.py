@@ -171,3 +171,40 @@ def test_find_pl_same_page_and_distant_stop():
     hit2 = find_pl_grant_total([{"page": 200, "text": text}])
     assert hit2["ok"] is True
     assert abs(hit2["pl_grant_total_yuan"] - 4_500_000.00) < 0.01
+
+
+def _rd_page(body: str) -> list[dict]:
+    return [{"page": 30, "text": "3、研发投入情况表\n单位：元\n本年度\n上年度\n变化幅度（%）\n" + body}]
+
+
+def test_find_rd_blank_capex_cell_zero_when_total_equals_expensed():
+    pages = _rd_page(
+        "费用化研发投入\n12,345,678.90\n11,000,000.00\n12.23\n"
+        "资本化研发投入\n"
+        "研发投入合计\n12,345,678.90\n11,000,000.00\n12.23\n"
+        "研发投入资本化的比重\n（%）\n研发投入总额较上年发生重大变化的原因\n"
+    )
+    hit = find_rd_capitalization(pages)
+    assert hit["C_yuan"] == 0.0
+    assert hit["E_yuan"] == 12_345_678.90
+
+
+def test_find_rd_blank_capex_cell_zero_when_kappa_zero():
+    pages = _rd_page(
+        "费用化研发投入\n12,345,678.90\n"
+        "资本化研发投入\n"
+        "研发投入资本化的比重（%）\n0\n0\n"
+    )
+    assert find_rd_capitalization(pages)["C_yuan"] == 0.0
+
+
+def test_find_rd_column_layout_blank_cell_is_unresolved():
+    pages = _rd_page(
+        "费用化研发投入\n资本化研发投入\n研发投入合计\n"
+        "研发投入总额占营业收入比例（%）\n研发投入资本化的比重（%）\n"
+        "30,000,000.00\n12,000,000.00\n42,000,000.00\n12.50\n28.57\n"
+    )
+    hit = find_rd_capitalization(pages)
+    assert hit["ok"] is True
+    assert hit["C_yuan"] is None
+    assert hit["C_label"] == "资本化研发投入"

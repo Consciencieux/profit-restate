@@ -72,6 +72,11 @@ def blocked_from_checker_dict(d: dict[str, Any] | None) -> bool:
     return bool((d or {}).get("是否阻断"))
 
 
+def block_items_from_checker_dict(d: dict[str, Any] | None) -> list:
+    """Read 阻断 items from checker export 核对项 (Chinese keys only)."""
+    return [i for i in (d or {}).get("核对项") or [] if isinstance(i, dict) and i.get("处理") == "阻断"]
+
+
 def item_name(item: Any) -> str:
     """Name from exported item 名称 or CheckItem.name."""
     if isinstance(item, dict):

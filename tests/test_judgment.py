@@ -10,6 +10,7 @@ from profit_restate.judgment import (
     build_judgment,
     grant_contrast_material,
     render_grant_item,
+    render_quality_review,
     render_table_synthesis,
 )
 
@@ -193,3 +194,22 @@ def test_render_text_branch_guards(case, restate, pending, verified, api, needle
     for needle in needles:
         assert needle in text, (case, needle, text)
 
+
+def test_contrast_shown_below_high_is_not_called_insensitive():
+    r = {
+        "P": 100_000_000.0,
+        "S_nr": 10_000_000.0,
+        "S_pl": 30_000_000.0,
+        "D_S": 0.10,
+        "D_pl": 0.30,
+        "C": 0.0,
+        "P_star": 90_000_000.0,
+        "P_star_pl": 70_000_000.0,
+    }
+    j = build_judgment(restate=r, footnote={}, pending=[], conclusion_verified=True)
+    assert j.grant.sensitivity == "low" and j.grant.show_sensitivity is True
+    item = render_grant_item(j.grant)
+    review = render_quality_review(j, title="示例科技（000001）2024年报")
+    for text in (item, review):
+        assert "不敏感" not in text
+        assert "未达到「较敏感」门槛" in text
