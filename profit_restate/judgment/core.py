@@ -17,6 +17,7 @@ CORE_MATERIAL_DS = 0.30
 
 # Sensitivity judgment (not the contrast-table trigger).
 # Display may open at D_pl >= 20%; "较敏感" only at D_pl >= 50% (existing "高" band).
+# 原型阶段设定的判断档位：非监管标准，也不是授信判断阈值；正式适配时按实际管理要求重新校准。
 SENSITIVITY_HIGH_D_PL = 0.50
 
 # Dependence: high bar, default not_identifiable. No multi-year persistence.
@@ -35,6 +36,7 @@ NEAR_ZERO_YUAN = 10_000.0
 ZERO_YUAN = 0.05  # display rounding floor, yuan
 
 # Contrast-table display only. Not the sensitivity judgment.
+# 原型阶段设定的展示触发参数；早期取数理由未留存记录，不追补理由，正式适配时重新校准。
 CONTRAST_D_PL = 0.20
 CONTRAST_GAP_TO_P = 0.10
 
