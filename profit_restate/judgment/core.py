@@ -80,10 +80,11 @@ def _profitable(x: Any) -> bool:
 
 
 def _ratio(num: Any, den: Any) -> float | None:
+    """以 |den| 为分母；分母缺失或为 0 时返回 None（不适用），不用极小值兜底。"""
     n, d = _num(num), _num(den)
-    if n is None or d is None:
+    if n is None or d is None or d == 0:
         return None
-    return n / (abs(d) + EPS)
+    return n / abs(d)
 
 
 @dataclass
@@ -147,10 +148,10 @@ def judge_grant(
     s_pl = _num(r.get("S_pl", f.get("pl_grant_total_yuan")))
     d_s = _num(r.get("D_S"))
     if d_s is None and p is not None and s_nr is not None:
-        d_s = s_nr / (abs(p) + EPS)
+        d_s = _ratio(s_nr, p)
     d_pl = _num(r.get("D_pl"))
     if d_pl is None and p is not None and s_pl is not None:
-        d_pl = s_pl / (abs(p) + EPS)
+        d_pl = _ratio(s_pl, p)
     p_minus_snr = None if p is None or s_nr is None else p - s_nr
     c = _num(r.get("C", f.get("C_yuan"))) or 0.0
     a = _num(r.get("A_applied", r.get("A", f.get("A_yuan")))) or 0.0
@@ -167,13 +168,17 @@ def judge_grant(
         core_direction = "changed" if _profitable(p) != _profitable(p_minus_snr) else "unchanged"
         if core_direction == "changed" and _profitable(p) and not _profitable(p_minus_snr):
             core_impact = "earnings_direction_changed"
-        elif d_s is not None and d_s >= CORE_MATERIAL_DS:
+        elif d_s is None:
+            # 分母为 0（利润总额为零）：比例不适用，不得据此下“影响有限”的结论
+            core_impact = "unknown"
+        elif d_s >= CORE_MATERIAL_DS:
             core_impact = "material"
         else:
             core_impact = "limited"
 
     if d_pl is None:
-        sensitivity = "unknown" if s_pl is None else "low"
+        # 缺少数值或分母为 0：比例不适用，不得给出“不敏感/不触发”的结论
+        sensitivity = "unknown"
     elif d_pl >= SENSITIVITY_HIGH_D_PL:
         sensitivity = "high"
     else:
@@ -222,7 +227,7 @@ def judge_capitalization(
     e = _num(r.get("E"))
     kappa = _num(r.get("kappa"))
     if kappa is None and c is not None and e is not None:
-        kappa = c / (e + c + EPS)
+        kappa = _ratio(c, e + c)
 
     if c is None:
         level, defer = "unknown", "unknown"

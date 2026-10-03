@@ -8,6 +8,17 @@ from dataclasses import asdict, dataclass
 EPS = 1e-9
 
 
+def ratio_or_none(num: float | None, den: float | None) -> float | None:
+    """比例计算：分母为 0 或缺失时返回 None（不适用）。
+
+    不得用极小值兜底：那会把无定义的比例变成任意大的数值，让后续触发条件
+    在没有任何业务含义的数上点火。
+    """
+    if num is None or den is None or den == 0:
+        return None
+    return num / den
+
+
 @dataclass
 class RestateResult:
     P: float
@@ -51,21 +62,21 @@ def restate(
     Contrast-only (do not feed into P*): P*_pl / D_pl / D_def when S_pl or Deferred_flow given.
     """
     p_star = P - S_nr - C + A
-    d_s = S_nr / (abs(P) + EPS)
-    d_s_r = S_nr / (R + EPS)
-    kappa = C / (E + C + EPS)
-    rho = (E + C) / (R + EPS)
-    distorted = (P <= 0) or (d_s >= 1.0)
+    d_s = ratio_or_none(S_nr, abs(P))
+    d_s_r = ratio_or_none(S_nr, R)
+    kappa = ratio_or_none(C, E + C)
+    rho = ratio_or_none(E + C, R)
+    distorted = (P <= 0) or (d_s is not None and d_s >= 1.0)
 
     p_star_pl: float | None = None
     d_pl: float | None = None
     if S_pl is not None:
         p_star_pl = P - float(S_pl) - C + A
-        d_pl = float(S_pl) / (abs(P) + EPS)
+        d_pl = ratio_or_none(float(S_pl), abs(P))
 
     d_def: float | None = None
     if Deferred_flow is not None:
-        d_def = float(Deferred_flow) / (abs(P) + EPS)
+        d_def = ratio_or_none(float(Deferred_flow), abs(P))
 
     return RestateResult(
         P=P,

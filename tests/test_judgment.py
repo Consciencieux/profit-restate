@@ -213,3 +213,22 @@ def test_contrast_shown_below_high_is_not_called_insensitive():
     for text in (item, review):
         assert "不敏感" not in text
         assert "未达到「较敏感」门槛" in text
+
+
+def test_missing_or_zero_denominator_gives_no_conclusion():
+    """分母缺失或为 0 时，判断层不得输出“影响有限/不敏感”这类结论。"""
+    from profit_restate.judgment.core import judge_grant
+
+    missing = judge_grant({"S_nr": 2_000_000.0, "S_pl": 2_000_000.0})
+    assert missing.core_impact == "unknown"
+    assert missing.sensitivity == "unknown"
+
+    zero = judge_grant({"P": 0.0, "S_nr": 2_000_000.0, "S_pl": 2_000_000.0})
+    assert zero.core_impact == "unknown"
+    assert zero.sensitivity == "unknown"
+    assert zero.metrics["D_S"] is None
+    assert zero.metrics["D_pl"] is None
+
+    normal = judge_grant({"P": 133_170_331.94, "S_nr": 22_872_811.93, "S_pl": 91_501_456.78})
+    assert normal.sensitivity == "high"
+    assert normal.metrics["D_pl"] is not None

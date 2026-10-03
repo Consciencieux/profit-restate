@@ -93,3 +93,21 @@ def test_contrast_none_when_s_pl_missing():
     assert out.P_star_pl is None
     assert out.D_pl is None
     assert out.D_def is None
+
+
+def test_zero_denominator_ratio_is_not_applicable():
+    """分母为 0 时比例记为不适用（None），不得兜底成巨大数值。"""
+    out = restate(P=0.0, S_nr=2_000_000.0, C=0.0, A=0.0, E=0.0, R=0.0)
+    assert out.D_S is None
+    assert out.D_S_R is None
+    assert out.kappa is None
+    assert out.rho_star is None
+    assert out.D_S_distorted is True
+    assert out.D_S_for_layer is None
+
+
+def test_normal_denominator_ratio_still_computed():
+    out = restate(P=-197_188_000, S_nr=17_249_882.39, C=0, A=0, E=384_159_000, R=700_786_000)
+    assert out.D_S is not None and out.D_S > 0
+    assert out.D_S_R is not None and out.D_S_R > 0
+    assert out.kappa == 0.0
