@@ -1,1 +1,1 @@
-"""Source adapters: PDF fetch, page text, statement totals direct read."""
+"""Source adapters: PDF fetch, page text, statement totals, caller-supplied amounts."""

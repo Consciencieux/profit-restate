@@ -4,7 +4,7 @@
 
 ## 数据流
 
-一条处理过程，两个本地入口（命令行 `cli.py`、网页 `web/`），共享同一套编排：
+一条处理过程，两个本地入口（命令行 `cli.py`、网页 `web/`），共享同一套编排。另有 `run_from_statement`：调用方直接给出合计与附注金额，从下面第 4 步进入，不下载年报、不调用模型。`run(代码, 年份)` 仍只走巨潮年报。结构化入口尚未用真实非上市样本验证。
 
 1. 取得年报并按页取出文字；写入巨潮证券简称（无则用证券代码）
 2. 程序读取合计（不经大模型改写）：利润总额与营业收入优先解析年报合并利润表（年报本身是官方披露），解析不到再回退到公开财务数据平台；费用化研发始终从年报正文读取
@@ -29,18 +29,20 @@ flowchart TB
   AG --> TAB["tools/table"]
   AG --> RT["agent/tool_runtime 工具表与派发"]
   AG --> SUB["agent/submit_check 对账与出处兜底"]
-  PIPE --> CHK["checker 程序核对 / 摊销采信"]
-  PIPE --> RST["restate 固定计算"]
-  PIPE --> JUD["judgment 审查判断对象"]
-  PIPE --> SYN["agent/synthesis 模板；表下可润色"]
-  PIPE --> WP["workpaper 结果说明"]
+  STMT["run_from_statement"] --> FIN["finish"]
+  AG --> FIN
+  FIN --> CHK["checker 程序核对 / 摊销采信"]
+  FIN --> RST["restate 固定计算"]
+  FIN --> JUD["judgment 审查判断对象"]
+  FIN --> SYN["agent/synthesis 模板；表下可润色"]
+  FIN --> WP["workpaper 结果说明"]
 ```
 
 | 模块 | 代码 | 预期职责 |
 | --- | --- | --- |
 | 入口 | `cli.py`、`web/`（results / summary / app） | 调用同一编排；网页负责结果配对与打开/删除准备、摘要与 Gradio 交互 |
-| 编排 | `pipeline.py` | 按证券代码与年份串起各步；附注只走智能体；串联核对、还原与综合判断 |
-| 数据源 | `sources/fetch.py`、`pdf.py`、`totals.py` | 巨潮年报与证券简称、分页文字、合计读取；利润总额与营业收入优先解析年报合并利润表（官方披露），解析不到再回退到公开财务数据平台（非标准 XBRL）；费用化研发始终从年报正文读取；来源须写入结果说明 |
+| 编排 | `pipeline.py`（`run` / `run_from_statement` / `finish`） | `run` 按证券代码与年份串起下载与智能体；`run_from_statement` 只接收已给定的合计与附注金额。两者从 `finish` 起共用核对、还原与综合判断 |
+| 数据源 | `sources/fetch.py`、`pdf.py`、`totals.py`、`statement.py` | 巨潮年报与证券简称、分页文字、合计读取；利润总额与营业收入优先解析年报合并利润表（官方披露），解析不到再回退到公开财务数据平台（非标准 XBRL）；费用化研发始终从年报正文读取；来源须写入结果说明。`statement.py` 只描述调用方已经给出的合计与附注金额，不下载、不改数 |
 | 智能体 | `agent/loop.py`、`agent/tool_runtime.py`、`agent/submit_check.py` | 循环与接口调用；工具表、派发与消息序列化；`submit` 与工具返回对账、缺 citations 时按工具返回兜底；页码只允许来自工具返回值；不得改已读入的合计 |
 | 工具 | `tools/locate.py`、`table.py` | 找页、就近取金额、回显原文；计入损益补助合计只取附注标题后两行类型加总（排除非经常性损益长句）；递延收益余额只取政府补助期末行或负债表递延收益行加总（排除合计/其他应付款）；研发投入表「单位：亿元」换算成元 |
 | 核对 | `checker/` | 待核验只保留三类程序问题（抽错、缺页、摊销不能采信或明细/submit 对账失败），说明区分「年报口径」与「抽取未完成」；两套补助口径差只进备查（还原用非经常、不作改数凑平），不进待核验、不单独降级；无项目级补助清单不进待核验；失败则不得写成「已核对通过」 |

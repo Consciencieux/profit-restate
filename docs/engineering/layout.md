@@ -32,7 +32,8 @@ profit-restate/
 │   ├── sources/              # 数据源适配
 │   │   ├── fetch.py
 │   │   ├── pdf.py
-│   │   └── totals.py
+│   │   ├── totals.py
+│   │   └── statement.py      # 调用方给定的合计与附注金额（不下载）
 │   ├── tools/                # 供智能体调用的工具
 │   │   ├── locate.py
 │   │   └── table.py

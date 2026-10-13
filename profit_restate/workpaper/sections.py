@@ -54,6 +54,7 @@ _SOURCE_ZH = {
     "eastmoney_tabular": "利润总额与营业收入取自公开财务数据平台的表格化披露，费用化研发取自年报附注",
     "statement_parse": "利润总额与营业收入取自年报合并利润表，费用化研发取自年报附注",
     "mixed": "利润总额或营业收入取自年报合并利润表，其余取自公开财务数据平台",
+    "audited_statement": "利润总额、营业收入与费用化研发由调用方按经审计财务报表提供，不经年报下载或模型改写",
 }
 
 
@@ -282,12 +283,18 @@ def capex_judgment_from(review: Any, a_note: str) -> str:
 
 
 def section_header(p: dict[str, Any], t: dict[str, Any]) -> list[str]:
-    return [
+    lines = [
         f"# 科创企业盈利质量审查底稿 · {issuer_heading(p.get('name'), p['code'], p['year'])}",
         "",
         f"- 数据来源（合计）：{source_label(t.get('source'))}",
-        "",
     ]
+    if t.get("source") == "audited_statement":
+        lines.append(
+            "- 说明：合计与附注金额由调用方提供，不经年报下载或模型改写；"
+            "此入口尚未用真实非上市样本验证。"
+        )
+    lines.append("")
+    return lines
 
 
 def section_verification(
