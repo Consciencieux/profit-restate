@@ -164,7 +164,7 @@ def summary_markdown(summary: dict[str, Any] | None) -> str:
     if summary.get("显示敏感性对照") and summary.get("计入损益补助占利润"):
         line = f"- 敏感性对照：计入损益补助占利润 {summary['计入损益补助占利润']}"
         if summary.get("对照利润"):
-            line += f"；全额扣除后对照利润 {summary['对照利润']}（不改变还原）"
+            line += f"；全额扣除后对照利润 {summary['对照利润']}"
         lines.append(line)
     if summary.get("说明"):
         lines.append(f"- {summary['说明']}")

@@ -195,7 +195,7 @@ SYSTEM = """你是科创年报附注抽取编排器。硬规则：
 10. 递延转入优先填「与资产相关的政府补助确认的其他收益」到 asset_related_other_income_yuan；负债项目「本期转入其他收益合计」放到 deferred_transfer_yuan，二者不要混成一个数。
 11. 开发支出表「本期减少：确认为无形资产 / 转入当期损益」为空或 0，则 A_yuan=0，并设 A_rollforward_empty=true、A_to_intangible_yuan=0、A_to_pnl_yuan=0，页码用该表页。不要把「研发投入合计」或费用化里的折旧摊销当作资本化摊销。
 12. 问询只填年报中与补助或研发资本化有关的问询及回复；没有则 inquiry_text 留空，有则同时填 inquiry_page。
-13. deferred_balance_yuan 只填「递延收益」科目下政府补助的期末余额（可用 find_deferred_grant_balance）。禁止把「涉及政府补助的负债项目」表的合计行当作余额；该合计常含其他应付款／尚未满足条件款项。抽不到可空，禁止臆造。余额只备查，不改变还原利润。
+13. deferred_balance_yuan 只填「递延收益」科目下政府补助的期末余额（可用 find_deferred_grant_balance）。禁止把「涉及政府补助的负债项目」表的合计行当作余额；该合计常含其他应付款／尚未满足条件款项。抽不到可空，禁止臆造。余额只备查。
 14. 「尚未满足政府补助条件的款项」如附注单列，填 unearned_grant_yuan 与页码，不得并入 deferred_balance_yuan。
 15. 附注若单列增值税返还／即征即退，填 vat_refund_yuan 与页码；未单列则空。不计入还原。
 """

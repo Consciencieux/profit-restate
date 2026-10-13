@@ -26,7 +26,7 @@ def append_submit_mismatch_checks(rep: CheckReport, *, footnote: dict) -> None:
         detail = "；".join(str(x) for x in mismatches)
         rep.items.append(CheckItem(
             "提交与工具结果不符", False,
-            pending_detail("extract", detail + "。提交字段未与本次工具结果对齐，不得写成已核对通过。"),
+            pending_detail("extract", detail + "。提交字段未与本次工具结果对齐。"),
             "pending_human",
         ))
 

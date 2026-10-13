@@ -209,7 +209,8 @@ def test_summary_sensitivity_gate():
     assert summary["计入损益补助占利润"] == "68.7%"
     md = summary_markdown(summary)
     assert "敏感性对照：计入损益补助占利润 68.7%" in md
-    assert "对照利润 4,166.9万元（不改变还原）" in md
+    assert "对照利润 4,166.9万元" in md
+    assert "不改变还原" not in md
 
     hidden = {
         "code": "600196",

@@ -51,19 +51,16 @@ def render_grant_item(j: GrantJudgment, *, amort_note: str | None = None) -> str
         )
     elif j.core_impact == "material":
         parts.append(
-            f"核心还原下，非经常性补助占利润 {d_s}，扣除后未改变盈利方向，影响较大，"
-            "但非经常性补助不是扭转盈亏的因素。"
+            f"核心还原下，非经常性补助占利润 {d_s}，扣除后未改变盈利方向，影响较大。"
         )
     else:
         if m.get("P") is not None and not _profitable(m.get("P")):
             parts.append(
-                f"核心还原下，非经常性补助占亏损规模 {d_s}，账面本已亏损，"
-                "扣除后仍为亏损，非经常性补助不是维持盈利的因素。"
+                f"核心还原下，非经常性补助占亏损规模 {d_s}，扣除后仍为亏损。"
             )
         else:
             parts.append(
-                f"核心还原下，非经常性补助占利润 {d_s}，扣除后未改变盈利方向，影响有限，"
-                "非经常性补助不是维持盈利的主要因素。"
+                f"核心还原下，非经常性补助占利润 {d_s}，扣除后未改变盈利方向，影响有限。"
             )
 
     if j.sensitivity == "high":
@@ -80,20 +77,18 @@ def render_grant_item(j: GrantJudgment, *, amort_note: str | None = None) -> str
             f"宽口径下计入当期损益的政府补助占利润 {d_pl}；"
             + (f"即使全部扣除后{remain}。" if remain else "")
         )
-        parts.append("利润对政府补助较敏感。对照只作敏感性观察，不改核心还原。")
+        parts.append("利润对政府补助较敏感。对照只作敏感性观察。")
     elif j.show_sensitivity:
         parts.append(
             f"年报同时披露两套政府补助口径，不能混用；已展开敏感性对照（计入损益占利润 {d_pl}），"
             "但未达到「较敏感」门槛。"
         )
-        parts.append("对照只作敏感性观察，不改核心还原。")
+        parts.append("对照只作敏感性观察。")
     elif j.sensitivity == "low":
         parts.append("计入损益合计占利润不高，宽口径下利润对政府补助不敏感。")
 
     if j.dependence == "strong":
         parts.append("扣除相关补助后利润接近零或转负，且占利润比例高，盈利对政府补助存在较强依赖。")
-    else:
-        parts.append("单期数据不足以认定存在政府补助依赖。")
     return "".join(parts)
 
 
@@ -109,7 +104,7 @@ def render_capex_item(
     parts: list[str] = []
     if j.capitalization_level == "none" or j.expense_deferment == "none":
         parts.append(
-            f"本期资本化研发为 0，不存在通过资本化将研发费用递延确认的问题。"
+            f"本期资本化研发为 0。"
             f"摊销抽取与计入还原一致，状态为{a_note}。"
         )
         return "".join(parts)
@@ -184,23 +179,16 @@ def render_table_synthesis(
         grant_bit = (
             f"政府补助方面：计入当期损益的政府补助合计{pl}万元，占利润{share}；"
             f"同一套资本化调整下全额扣除后{conclusion}。"
-            "该对照不改变核心还原，还原仍只扣非经常补助。"
         )
         if g.sensitivity == "high":
             grant_bit += "宽口径下利润对政府补助较敏感。"
         if g.dependence == "strong":
             grant_bit += "本期数据达到较强依赖门槛。"
-        else:
-            grant_bit += "单期数据不足以认定存在政府补助依赖。"
         if deferred_balance_yuan is not None and _num(deferred_balance_yuan) is not None:
             grant_bit += (
-                f"期末递延收益—政府补助余额{_wan(deferred_balance_yuan)}万元，属存量，"
-                "不计入核心还原，不据此推断未来利润。"
+                f"期末递延收益—政府补助余额{_wan(deferred_balance_yuan)}万元，属存量。"
             )
         attn.append(grant_bit)
-    else:
-        attn.append("政府补助方面：补助不是本期主要调整因素。")
-
     if c.expense_deferment == "present":
         attn.append(
             f"研发资本化方面：本期资本化{_wan(c.metrics.get('C'))}万元，"
@@ -241,14 +229,16 @@ def render_quality_review(
     if g.core_impact == "earnings_direction_changed":
         grant_core = f"非经常性补助占利润{d_s}，扣除后改变了盈利性质。"
     elif not _profitable(o.metrics.get("P")):
-        grant_core = "账面本已亏损，非经常性补助不是维持盈利的因素。"
+        grant_core = f"非经常性补助占亏损规模{d_s}。"
+    elif g.core_impact == "material":
+        grant_core = f"非经常性补助占利润{d_s}，影响较大。"
     else:
-        grant_core = f"非经常性补助占利润{d_s}，不是维持盈利的主要因素。"
+        grant_core = f"非经常性补助占利润{d_s}。"
 
     if g.sensitivity == "high":
         grant_wide = (
             f"计入当期损益的政府补助合计{_wan(g.metrics.get('S_pl'))}万元，占利润{d_pl}，"
-            "宽口径下利润对政府补助较敏感；该对照不改变核心还原，还原仍只扣非经常补助。"
+            "宽口径下利润对政府补助较敏感。"
         )
         p_pl = g.metrics.get("P_star_pl")
         if p_pl is not None:
@@ -259,18 +249,15 @@ def render_quality_review(
     elif g.show_sensitivity:
         grant_wide = (
             f"计入当期损益的政府补助合计{_wan(g.metrics.get('S_pl'))}万元，占利润{d_pl}，"
-            "已展开敏感性对照，但未达到「较敏感」门槛；该对照不改变核心还原。"
+            "已展开敏感性对照，但未达到「较敏感」门槛。"
         )
     else:
         grant_wide = "宽口径下利润对政府补助不敏感。"
 
-    if g.dependence == "strong":
-        dep = "本期数据达到较强依赖门槛。"
-    else:
-        dep = "单期数据不足以认定存在政府补助依赖。"
+    dep = "本期数据达到较强依赖门槛。" if g.dependence == "strong" else ""
 
     if c.capitalization_level == "none" or c.expense_deferment == "none":
-        cap = "本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移。"
+        cap = "本期未发生研发支出资本化。"
     else:
         cap = (
             f"本期资本化研发{_wan(c.metrics.get('C'))}万元，占研发投入{_pct(c.metrics.get('kappa'))}，"
@@ -284,11 +271,5 @@ def render_quality_review(
     text = (
         f"整体判断：{head}{grant_core}{grant_wide}{dep}{cap}"
     )
-    pending_names = [str(x) for x in (pending or []) if x]
-    if o.verification_state in {"trial", "blocked"} or pending_names:
-        text += (
-            "因" + "、".join(pending_names[:4] or ["尚未核对事项"])
-            + "尚未核对，本页不得写成已核对通过，还原结果仅供对照。"
-        )
     return text
 

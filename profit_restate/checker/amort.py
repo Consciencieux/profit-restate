@@ -120,7 +120,7 @@ def append_capitalization_checks(
         if page is None:
             rep.items.append(CheckItem(
                 "本期资本化缺页码", False,
-                pending_detail("extract", "已抽出本期资本化研发金额，但无工具页码，不得写成已核对通过。"),
+                pending_detail("extract", "已抽出本期资本化研发金额，但无工具页码。"),
                 "pending_human",
             ))
 
@@ -132,7 +132,7 @@ def append_capitalization_checks(
             "资本化摊销", False,
             pending_detail(
                 "report",
-                "本期有资本化研发，但附注未单独披露当期摊销；还原不加回摊销，不得写成已核对通过。",
+                "本期有资本化研发，但附注未单独披露当期摊销；还原不加回摊销。",
             ),
             "pending_human",
         ))
@@ -153,21 +153,21 @@ def append_capitalization_checks(
                 f"与资本化 {yuan_zh(c_f)}{c_page_note}加费用化 {yuan_zh(e_f)} "
                 f"之和 {yuan_zh(dec.c_plus_e)} 相差不超过 {yuan_zh(dec.tolerance)}；"
                 "疑似把研发投入合计误当作摊销。"
-                "结果说明保留抽出数；还原不加回该笔，不得写成已核对通过。"
+                "结果说明保留抽出数；还原不加回该笔。"
             )
         elif dec.reject_reason == "looks_like_C":
             name = "摊销疑似抽成资本化金额"
             detail = (
                 f"抽出摊销 {yuan_zh(dec.extracted)}{page_note} 与本期资本化 "
                 f"{yuan_zh(c_f)} 几乎相等；疑似同一行抄错。"
-                "结果说明保留抽出数；还原不加回该笔，不得写成已核对通过。"
+                "结果说明保留抽出数；还原不加回该笔。"
             )
         else:
             name = "摊销疑似抽成费用化研发"
             detail = (
                 f"抽出摊销 {yuan_zh(dec.extracted)}{page_note} 与费用化研发 "
                 f"{yuan_zh(e_f)} 几乎相等；疑似同一行抄错。"
-                "结果说明保留抽出数；还原不加回该笔，不得写成已核对通过。"
+                "结果说明保留抽出数；还原不加回该笔。"
             )
         rep.items.append(CheckItem(name, False, pending_detail("extract", detail), "pending_human"))
     else:
@@ -179,7 +179,7 @@ def append_capitalization_checks(
         if dec.accepted and abs(float(dec.applied)) > 1.0 and page is None:
             rep.items.append(CheckItem(
                 "摊销缺页码", False,
-                pending_detail("extract", "摊销已采信并计入还原，但无工具页码，不得写成已核对通过。"),
+                pending_detail("extract", "摊销已采信并计入还原，但无工具页码。"),
                 "pending_human",
             ))
     return dec

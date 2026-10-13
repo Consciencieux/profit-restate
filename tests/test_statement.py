@@ -72,7 +72,6 @@ def test_missing_nonrecurring_blocks_before_adjustment(no_model):
         text = open(payload["workpaper_md"], encoding="utf-8").read()
         assert "核对阻断｜无法还原" in text
         assert "非经常性政府补助" in text
-        assert "尚未用真实非上市样本验证" in text
         assert "不经年报下载或模型改写" in text
     finally:
         _cleanup("900001", 2024)

@@ -287,13 +287,8 @@ def section_header(p: dict[str, Any], t: dict[str, Any]) -> list[str]:
         f"# 科创企业盈利质量审查底稿 · {issuer_heading(p.get('name'), p['code'], p['year'])}",
         "",
         f"- 数据来源（合计）：{source_label(t.get('source'))}",
+        "",
     ]
-    if t.get("source") == "audited_statement":
-        lines.append(
-            "- 说明：合计与附注金额由调用方提供，不经年报下载或模型改写；"
-            "此入口尚未用真实非上市样本验证。"
-        )
-    lines.append("")
     return lines
 
 
@@ -332,7 +327,7 @@ def section_verification(
         "",
         "核对状态：待人工核验",
         "",
-        "下列事项未通过程序核对，调整后数字仅供对照，不能写成已核对通过。",
+        "下列事项未通过程序核对，调整后数字仅供对照。",
         "",
     ]
     for item in pending:
@@ -389,7 +384,7 @@ def section_deferred_balance_notes(
     lines: list[str] = ["", "其他相关信息："]
     bal = f.get("deferred_balance_yuan")
     if bal is None:
-        lines.append("- 递延收益—政府补助期末余额：未抽出，不推断")
+        lines.append("- 递延收益—政府补助期末余额：未抽出")
     else:
         bal_page = f.get("deferred_balance_page")
         bal_page_s = f"（{page_str(bal_page)}）" if bal_page not in {None, "", "—"} else ""
@@ -399,13 +394,13 @@ def section_deferred_balance_notes(
         u_page = f.get("unearned_grant_page")
         u_page_s = f"（{page_str(u_page)}）" if u_page not in {None, "", "—"} else ""
         lines.append(
-            f"- 尚未满足政府补助条件的款项：{w(unearned)} 万元{u_page_s}；不并入递延余额、不计入还原"
+            f"- 尚未满足政府补助条件的款项：{w(unearned)} 万元{u_page_s}；不并入递延余额"
         )
     vat = f.get("vat_refund_yuan")
     if vat is not None:
         vat_page = f.get("vat_refund_page")
         vat_page_s = f"（{page_str(vat_page)}）" if vat_page not in {None, "", "—"} else ""
-        lines.append(f"- 增值税返还（附注单列）：{w(vat)} 万元{vat_page_s}；不计入还原")
+        lines.append(f"- 增值税返还（附注单列）：{w(vat)} 万元{vat_page_s}")
     if deferred_amt is not None and not proj_rows:
         dline = f"- 递延转入：{w(deferred_amt)} 万元"
         if deferred_note and deferred_note != "—":

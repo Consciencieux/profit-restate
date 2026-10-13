@@ -29,7 +29,6 @@ PROMPT_TABLE = (
     "不得把「较敏感」写成「依赖政府补助」，除非用户事实里 dependence 为 strong。"
     "禁止「自身经营」「盈利质量较好」「信用评级」「授信」。"
     "零资本化必须保留「本期未发生研发支出资本化」。"
-    "若草稿含「不改变核心还原」「还原仍只扣非经常」，必须原样保留这些短语。"
 )
 
 _FORBIDDEN_PHRASES = ("自身经营", "利润表政府补助", "盈利质量较好", "信用评级")
@@ -328,8 +327,10 @@ def _complete(
             return draft
         text = text.replace(
             "未发现资本化导致的费用确认后移",
-            "本期未发生研发支出资本化，因此不存在因研发资本化导致的当期费用确认后移",
+            "本期未发生研发支出资本化",
         )
+        text = text.replace("因此不存在因研发资本化导致的当期费用确认后移。", "")
+        text = text.replace("因此不存在因研发资本化导致的当期费用确认后移", "")
         text = _strip_unfounded_trial(text, facts)
         text = strip_leaked_payload(text)
         if _leaked_internal_payload(text):
@@ -340,8 +341,6 @@ def _complete(
             if (
                 "核心结论" not in text
                 or "关注事项" not in text
-                or "不改变核心还原" not in text
-                or "还原仍只扣非经常" not in text
             ):
                 return draft
             if pl_token and pl_token != "—" and pl_token not in body:

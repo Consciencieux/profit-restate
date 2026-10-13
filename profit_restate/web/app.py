@@ -311,7 +311,7 @@ def build_app():
         pending_delete = gr.State(None)
         gr.Markdown("# 科创企业盈利质量审查 · 本地演示")
         gr.Markdown(
-            "本地复核底稿用，**不是信用评级**。运行前在仓库根目录 `.env` 填写 `OPENAI_API_KEY`。"
+            "运行前在仓库根目录 `.env` 填写 `OPENAI_API_KEY`。"
         )
         with gr.Accordion("使用说明", open=False):
             gr.Markdown(

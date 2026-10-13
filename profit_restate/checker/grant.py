@@ -16,7 +16,7 @@ def append_snr_checks(rep: CheckReport, *, footnote: dict) -> None:
     if page is None:
         rep.items.append(CheckItem(
             "非经常补助缺页码", False,
-            pending_detail("extract", "已抽出非经常性政府补助金额，但无工具页码，不得写成已核对通过。"),
+            pending_detail("extract", "已抽出非经常性政府补助金额，但无工具页码。"),
             "pending_human",
         ))
 
@@ -24,14 +24,14 @@ def append_snr_checks(rep: CheckReport, *, footnote: dict) -> None:
 def append_deferred_balance_checks(rep: CheckReport, *, footnote: dict) -> None:
     bal = footnote.get("deferred_balance_yuan")
     if bal is None:
-        # 缺字段整项不阻断、不降级；结果说明写「未抽出，不推断」。
+        # 缺字段整项不阻断、不降级；结果说明写「未抽出」。
         return
     bal_page = footnote.get("deferred_balance_page")
     bal_page_note = f"（见第 {bal_page} 页）" if bal_page is not None else ""
     rep.items.append(CheckItem(
         "递延收益—政府补助期末余额",
         True,
-        f"递延收益—政府补助期末余额为 {yuan_zh(bal)}{bal_page_note}；不改变还原。",
+        f"递延收益—政府补助期末余额为 {yuan_zh(bal)}{bal_page_note}。",
         "pass",
     ))
     if bal_page is None:
@@ -40,7 +40,7 @@ def append_deferred_balance_checks(rep: CheckReport, *, footnote: dict) -> None:
             False,
             pending_detail(
                 "extract",
-                "已抽出递延收益—政府补助期末余额，但无工具页码，不得写成已核对通过。",
+                "已抽出递延收益—政府补助期末余额，但无工具页码。",
             ),
             "pending_human",
         ))
